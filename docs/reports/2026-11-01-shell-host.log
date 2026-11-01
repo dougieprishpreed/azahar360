@@ -1,0 +1,14 @@
+-- Configuring done (0.1s)
+-- Generating done (0.1s)
+-- Build files have been written to: /mnt/f/downloads/temp/python/hermes/azahar360/build/host
+ninja: no work to do.
+Internal ctest changing into directory: /mnt/f/downloads/temp/python/hermes/azahar360/build/host
+Test project /mnt/f/downloads/temp/python/hermes/azahar360/build/host
+    Start 1: portable-unit-tests
+1/2 Test #1: portable-unit-tests ..............   Passed    0.00 sec
+    Start 2: synthetic-core-integration
+2/2 Test #2: synthetic-core-integration .......   Passed    0.20 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.23 sec

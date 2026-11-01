@@ -1,0 +1,53 @@
+Initialized empty Git repository in F:/downloads/temp/python/hermes/azahar360/build/fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3/source/.git/
+[master (root-commit) 873347f] pinned
+ 1 file changed, 1 insertion(+)
+ create mode 100644 value.txt
+[master 26f56cb] newer head
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+Initialized empty Git repository in F:/downloads/temp/python/hermes/azahar360/build/fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3/powershell-dest/.git/
+warning: filtering not recognized by server, ignoring
+From F:\downloads\temp\python\hermes\azahar360\build\fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3\source
+ * branch            873347ff78d3159500b6fb2d4375074428b57a45 -> FETCH_HEAD
+HEAD is now at 873347f pinned
+fixture 873347ff78d3159500b6fb2d4375074428b57a45
+F:\downloads\temp\python\hermes\azahar360\build\fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3\powershell-dest is at '873347ff78d3159500b6fb2d4375074428b57a45', expected 26f56cb76348f75d598a553548f3f2ccc18909d1; refusing to rewrite it.
+Initialized empty Git repository in F:/downloads/temp/python/hermes/azahar360/build/fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3/powershell-fallback-dest/.git/
+WARNING: Server refused direct pinned-SHA fetch; fetching reachable history.
+warning: filtering not recognized by server, ignoring
+From F:\downloads\temp\python\hermes\azahar360\build\fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3\source
+ * [new branch]      master     -> origin/master
+HEAD is now at 873347f pinned
+fixture-fallback 873347ff78d3159500b6fb2d4375074428b57a45
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+warning: filtering not recognized by server, ignoring
+From file:///mnt/f/downloads/temp/python/hermes/azahar360/build/fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3/source
+ * branch            873347ff78d3159500b6fb2d4375074428b57a45 -> FETCH_HEAD
+HEAD is now at 873347f pinned
+fixture 873347ff78d3159500b6fb2d4375074428b57a45
+/mnt/f/downloads/temp/python/hermes/azahar360/build/fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3/shell-dest is at 873347ff78d3159500b6fb2d4375074428b57a45, expected 26f56cb76348f75d598a553548f3f2ccc18909d1; refusing to rewrite it.
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+Server refused direct pinned-SHA fetch; fetching reachable history.
+warning: filtering not recognized by server, ignoring
+From file:///mnt/f/downloads/temp/python/hermes/azahar360/build/fetch-pin-fixture-3724608aeaa44acab1e9c501ce824bf3/source
+ * [new branch]      master     -> origin/master
+HEAD is now at 873347f pinned
+fixture-fallback 873347ff78d3159500b6fb2d4375074428b57a45
+fetch-pin fixture passed: newer HEAD=26f56cb76348f75d598a553548f3f2ccc18909d1 pin=873347ff78d3159500b6fb2d4375074428b57a45

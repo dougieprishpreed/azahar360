@@ -1,0 +1,58 @@
+-- Configuring done (0.1s)
+-- Generating done (0.1s)
+-- Build files have been written to: /mnt/f/downloads/temp/python/hermes/azahar360/build/correction-xbox360
+[1/9] Building CXX object CMakeFiles/azahar360_host.dir/src/platform/host/host_platform.cpp.obj
+[2/9] Building CXX object CMakeFiles/azahar360_host.dir/src/libretro_host/frontend.cpp.obj
+[3/9] Building CXX object CMakeFiles/azahar360_test_core.dir/src/cores/test_core/test_core.cpp.obj
+[4/9] Linking CXX static library libazahar360_host.a
+[5/9] Building CXX object CMakeFiles/azahar360_tests.dir/tests/integration_tests.cpp.obj
+[6/9] Linking CXX static library libazahar360_test_core.a
+[7/9] Building CXX object CMakeFiles/default.dir/src/platform/xbox360/diagnostic.cpp.obj
+[8/9] Linking CXX static library libazahar360_tests.a
+[9/9] Linking CXX executable default
+xenia_scan: _ZNKSt7__cxx119money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE9_M_insertILb1EEES4_S4_RSt8ios_basewRKNS_12basic_stringIwS3_SaIwEEE: 820ec968 rldic r9,r31,24,32
+xenia_scan: _ZNKSt7__cxx119money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE9_M_insertILb0EEES4_S4_RSt8ios_basewRKNS_12basic_stringIwS3_SaIwEEE: 820ed220 rldic r9,r31,24,32
+xenia_scan: _ZNKSt8time_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE6do_putES3_RSt8ios_basecPK2tmcc: 8210dfc4 rldic r3,r30,24,32
+xenia_scan: _ZNKSt9money_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE9_M_insertILb1EEES3_S3_RSt8ios_basecRKSs: 82114ad4 rldic r9,r31,24,32
+xenia_scan: _ZNKSt9money_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE9_M_insertILb0EEES3_S3_RSt8ios_basecRKSs: 82115174 rldic r9,r31,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE15_M_insert_floatIdEES3_S3_RSt8ios_baseccT_: 82115ddc rldic r3,r29,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE15_M_insert_floatIeEES3_S3_RSt8ios_baseccT_: 8211629c rldic r3,r29,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE13_M_insert_intIlEES3_S3_RSt8ios_basecT_: 8211674c rldic r3,r28,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE6do_putES3_RSt8ios_basecb: 82116a9c rldic r9,r25,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE6do_putES3_RSt8ios_basecb: 82116b4c rldic r9,r25,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE13_M_insert_intImEES3_S3_RSt8ios_basecT_: 82116d7c rldic r3,r28,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE13_M_insert_intIxEES3_S3_RSt8ios_basecT_: 8211717c rldic r3,r28,24,32
+xenia_scan: _ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE13_M_insert_intIyEES3_S3_RSt8ios_basecT_: 821174b4 rldic r3,r28,24,32
+xenia_scan: _ZNKSt8time_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE6do_putES3_RSt8ios_basewPK2tmcc: 82140080 rldic r9,r29,24,32
+xenia_scan: _ZNKSt9money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE9_M_insertILb1EEES3_S3_RSt8ios_basewRKSbIwS2_SaIwEE: 821463e8 rldic r9,r31,24,32
+xenia_scan: _ZNKSt9money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE9_M_insertILb0EEES3_S3_RSt8ios_basewRKSbIwS2_SaIwEE: 82146bf0 rldic r9,r31,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE15_M_insert_floatIdEES3_S3_RSt8ios_basewcT_: 82147684 rldic r3,r26,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE15_M_insert_floatIeEES3_S3_RSt8ios_basewcT_: 82147aac rldic r3,r26,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE13_M_insert_intIlEES3_S3_RSt8ios_basewT_: 82147f00 rldic r3,r28,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE6do_putES3_RSt8ios_basewb: 821482b0 rldic r9,r25,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE13_M_insert_intImEES3_S3_RSt8ios_basewT_: 821484c4 rldic r3,r27,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE13_M_insert_intIxEES3_S3_RSt8ios_basewT_: 821488e8 rldic r3,r28,24,32
+xenia_scan: _ZNKSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE13_M_insert_intIyEES3_S3_RSt8ios_basewT_: 82148c2c rldic r3,r27,24,32
+xenia_scan: has_return_type: 82171df4 rldic r10,r10,51,58
+xenia_scan: d_source_name: 821720b8 rldic r6,r6,59,53
+xenia_scan: d_encoding: 82175c34 rldic r7,r7,51,58
+xenia_scan: d_encoding: 82175c78 rldic r7,r7,51,58
+xenia_scan: d_print_comp_inner: 82178da0 rldic r8,r8,51,58
+xenia_scan: d_print_comp_inner: 8217abac rldic r6,r6,51,58
+xenia_scan: d_print_mod_list.part.0: 8217cc28 rldic r10,r10,51,58
+xenia_scan: d_print_mod_list.part.0: 8217cdb8 rldic r8,r8,51,58
+xenia_scan: d_demangle_callback.constprop.0: 8217d568 rldic r9,r9,59,53
+xenia_scan: _ZNK10__cxxabiv121__vmi_class_type_info20__do_find_public_srcEiPKvPKNS_17__class_type_infoES2_: 8217f394 mcrf cr1,cr0
+xenia_scan: _ZNKSt7__cxx119money_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE9_M_insertILb1EEES4_S4_RSt8ios_basecRKNS_12basic_stringIcS3_SaIcEEE: 8219a7a8 rldic r9,r31,24,32
+xenia_scan: _ZNKSt7__cxx119money_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE9_M_insertILb0EEES4_S4_RSt8ios_basecRKNS_12basic_stringIcS3_SaIcEEE: 8219b008 rldic r9,r31,24,32
+xenia_scan: _dtoa_r: 821cec30 rldic r10,r9,32,1
+xenia_scan: plan_values: 821f2494 rldic r9,r4,24,8
+xenia_scan: plan_values: 821f24a4 rldic r10,r3,24,8
+xenia_scan: 38 instructions Xenia skips; Xenia results through these functions are unreliable
+sdk_commit=8c58c7a3fb37bb261c5a11a8a1f4fa8a8bfd0d28
+toolchain_compiler=powerpc-xsdk-elf-gcc (GCC) 15.3.0
+toolchain_path=/opt/ctr360-xsdk/toolchain
+libxsdk_sha256=9b74f62c6ec25cb5a0f2263c66f3bab547a360efbb28c79faeee4a602159795a
+xex_path=/mnt/f/downloads/temp/python/hermes/azahar360/build/correction-xbox360/default.xex
+xex_size=2048000
+xex_sha256=b44b5c3e31c8d32910e53f9b6e6dbc9265b9cde0fb4a06d0ed3412f5647b632c

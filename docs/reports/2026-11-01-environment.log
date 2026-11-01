@@ -1,0 +1,8 @@
+Environment repair evidence
+gcc-multilib stale-format query: unsupported variable expansion
+gcc-multilib 4:14.2.0-1
+powerpc-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0
+powerpc-linux-gnu-g++-14 (Debian 14.2.0-19) 14.2.0
+4 big probe
+rootfree_compiler=/mnt/f/downloads/temp/python/hermes/azahar360/build/powerpc-rootfree-check/bin/powerpc-linux-gnu-g++
+gcc-multilib	4:14.2.0-1

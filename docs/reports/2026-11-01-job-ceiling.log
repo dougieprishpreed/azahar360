@@ -1,0 +1,34 @@
+Shell script rejection:
+Azahar360 permits one or two compiler jobs; got '3'.
+exit=2
+Direct CMake rejection:
+CMake Error at CMakeLists.txt:5 (message):
+  Azahar360 permits at most two compiler jobs.  Set
+  CMAKE_BUILD_PARALLEL_LEVEL to 1 or 2.
+
+
+-- Configuring incomplete, errors occurred!
+exit=1
+Shared Ninja pool:
+pool build
+  depth = 2
+  pool = build
+  pool = build
+  pool = build
+PowerShell rejection:
+F:\downloads\temp\python\hermes\azahar360\tools\build\build_host.ps1 : Cannot validate argument on parameter 'Jobs'. 
+The 3 argument is greater than the maximum allowed range of 2. Supply an argument that is less than or equal to 2 and 
+then try the command again.
+At line:1 char:40
++ & '.\tools\build\build_host.ps1' -Jobs 3
++                                        ~
+    + CategoryInfo          : InvalidData: (:) [build_host.ps1], ParameterBindingValidationException
+    + FullyQualifiedErrorId : ParameterArgumentValidationError,build_host.ps1
+ 
+exit=1
+Final review3 shared Ninja pool:
+pool build
+  depth = 2
+  pool = build
+  pool = build
+  pool = build

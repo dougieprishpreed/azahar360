@@ -1,0 +1,17 @@
+?? .gitignore
+?? AGENTS.md
+?? CMakeLists.txt
+?? LICENSE
+?? README.md
+?? cmake/
+?? docs/
+?? src/
+?? tests/
+?? third_party/
+?? tools/
+!! .orchestration/
+!! build-host-wsl/
+!! build-host/
+!! build/
+!! external/
+!! rom/

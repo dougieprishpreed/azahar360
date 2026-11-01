@@ -1,0 +1,70 @@
+clean_staged_source=/tmp/azahar360-staged.2kVeed
+-- The C compiler identification is GNU 14.2.0
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (3.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /tmp/azahar360-staged.2kVeed/build/clean-host
+[1/18] Building CXX object CMakeFiles/azahar360_common.dir/src/common/input_mapping.cpp.o
+[2/18] Building CXX object CMakeFiles/azahar360_common.dir/src/common/layout.cpp.o
+[3/18] Building CXX object CMakeFiles/azahar360_common.dir/src/common/ini.cpp.o
+[4/18] Building CXX object CMakeFiles/azahar360_common.dir/src/common/paths.cpp.o
+[5/18] Building CXX object CMakeFiles/azahar360_common.dir/src/common/video.cpp.o
+[6/18] Building CXX object CMakeFiles/azahar360_host.dir/src/platform/host/host_platform.cpp.o
+[7/18] Linking CXX static library libazahar360_common.a
+[8/18] Building CXX object CMakeFiles/azahar360_host.dir/src/libretro_host/frontend.cpp.o
+[9/18] Building CXX object CMakeFiles/azahar360_test_core.dir/src/cores/test_core/test_core.cpp.o
+[10/18] Linking CXX static library libazahar360_host.a
+[11/18] Linking CXX static library libazahar360_test_core.a
+[12/18] Building CXX object CMakeFiles/azahar360_tests.dir/tests/portable_tests.cpp.o
+[13/18] Building CXX object CMakeFiles/azahar360_unit_tests.dir/tests/test_main.cpp.o
+[14/18] Building CXX object CMakeFiles/azahar360_integration.dir/tests/integration_main.cpp.o
+[15/18] Building CXX object CMakeFiles/azahar360_tests.dir/tests/integration_tests.cpp.o
+[16/18] Linking CXX static library libazahar360_tests.a
+[17/18] Linking CXX executable azahar360_unit_tests
+[18/18] Linking CXX executable azahar360_integration
+Internal ctest changing into directory: /tmp/azahar360-staged.2kVeed/build/clean-host
+UpdateCTestConfiguration  from :/tmp/azahar360-staged.2kVeed/build/clean-host/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/tmp/azahar360-staged.2kVeed/build/clean-host/DartConfiguration.tcl
+Test project /tmp/azahar360-staged.2kVeed/build/clean-host
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: portable-unit-tests
+
+1: Test command: /tmp/azahar360-staged.2kVeed/build/clean-host/azahar360_unit_tests
+1: Working Directory: /tmp/azahar360-staged.2kVeed/build/clean-host
+1: Test timeout computed to be: 10000000
+1: portable checks: 113 passed
+1/2 Test #1: portable-unit-tests ..............   Passed    0.00 sec
+test 2
+    Start 2: synthetic-core-integration
+
+2: Test command: /tmp/azahar360-staged.2kVeed/build/clean-host/azahar360_integration "/tmp/azahar360-staged.2kVeed/build/clean-host/runtime"
+2: Working Directory: /tmp/azahar360-staged.2kVeed/build/clean-host
+2: Test timeout computed to be: 10000000
+2: integration checks: 152 passed; frame_hash=10724668868799760083
+2/2 Test #2: synthetic-core-integration .......   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.01 sec
+load_result=0 unload_count=1 deinit_count=1
+first_game_presentations=1 after_null_first_frame_of_second_game=1
+5b6d8fe1056a39591ee6c479512eed4a6f6efd8f89f64f10cf8b4757a2aa48a0  /tmp/azahar360-staged.2kVeed/third_party/libretro/libretro.h
+xex_signature=XEX2
+9b74f62c6ec25cb5a0f2263c66f3bab547a360efbb28c79faeee4a602159795a  /opt/ctr360-xsdk/xsdk/build/libxsdk.a
+CLEAN STAGED BUILD AND INDEPENDENT LIFECYCLE PROBES PASSED

@@ -1,0 +1,7 @@
+PASS
+PowerShell:
+PASS tools/build/build_host.ps1
+PASS tools/build/build_xbox360.ps1
+PASS tools/build/fetch_deps.ps1
+PASS tools/build/setup_powerpc_rootfree.ps1
+PASS tests/fetch_pin_fixture.ps1

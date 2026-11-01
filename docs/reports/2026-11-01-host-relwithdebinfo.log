@@ -1,0 +1,19 @@
+[1/9] Building CXX object CMakeFiles/azahar360_host.dir/src/platform/host/host_platform.cpp.o
+[2/9] Building CXX object CMakeFiles/azahar360_host.dir/src/libretro_host/frontend.cpp.o
+[3/9] Building CXX object CMakeFiles/azahar360_test_core.dir/src/cores/test_core/test_core.cpp.o
+[4/9] Linking CXX static library libazahar360_host.a
+[5/9] Linking CXX static library libazahar360_test_core.a
+[6/9] Building CXX object CMakeFiles/azahar360_tests.dir/tests/integration_tests.cpp.o
+[7/9] Linking CXX static library libazahar360_tests.a
+[8/9] Linking CXX executable azahar360_unit_tests
+[9/9] Linking CXX executable azahar360_integration
+Internal ctest changing into directory: /mnt/f/downloads/temp/python/hermes/azahar360/build/review3-release
+Test project /mnt/f/downloads/temp/python/hermes/azahar360/build/review3-release
+    Start 1: portable-unit-tests
+1/2 Test #1: portable-unit-tests ..............   Passed    0.00 sec
+    Start 2: synthetic-core-integration
+2/2 Test #2: synthetic-core-integration .......   Passed    0.24 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.27 sec
