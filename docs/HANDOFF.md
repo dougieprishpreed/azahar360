@@ -52,3 +52,13 @@ hashes.
 Run the XEX on the user's hardware and return the exact log path printed by
 the title plus the manifest. Only a physical-console log advances the hardware
 gate. The next software gate is a bounded Azahar/xSDK configure audit.
+
+## Strategic Review
+
+Read `docs/reports/2026-11-01-comprehensive-review.md` before the next
+implementation phase. Opus's fresh assessment recommends freezing frontend
+hardening and beginning Azahar host integration, big-endian/32-bit checks,
+xSDK compile probes and a shader census without waiting for a console log.
+Hardware feedback should run in parallel and gate only hardware claims.
+These are review recommendations; this review session changed documentation,
+not emulator code.
