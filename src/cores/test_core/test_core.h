@@ -15,6 +15,9 @@ struct TestCoreSnapshot {
     unsigned unload_count = 0;
     unsigned reset_count = 0;
     unsigned run_count = 0;
+    unsigned hw_render_request_count = 0;
+    unsigned context_reset_count = 0;
+    unsigned context_destroy_count = 0;
     unsigned set_controller_count = 0;
     unsigned system_info_query_count = 0;
     unsigned av_info_query_count = 0;
@@ -44,6 +47,10 @@ struct TestCoreSnapshot {
     bool content_data_ok = false;
     bool av_queried_after_load = false;
     bool need_fullpath = false;
+    bool hw_render_accepted = false;
+    bool hw_callbacks_filled = false;
+    bool hw_framebuffer_callback_ok = false;
+    bool hw_proc_address_callback_ok = false;
 };
 
 void ResetTestCore();

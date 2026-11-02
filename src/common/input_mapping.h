@@ -24,6 +24,10 @@ struct PadState {
     float left_y = 0.0F;
     float right_x = 0.0F;
     float right_y = 0.0F;
+    bool pointer_valid = false;
+    float pointer_x = 0.5F;
+    float pointer_y = 0.5F;
+    bool pointer_pressed = false;
 };
 
 struct TouchPoint {

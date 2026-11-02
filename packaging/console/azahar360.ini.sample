@@ -1,0 +1,11 @@
+# Copy this file to azahar360.ini beside default.xex and replace the content path.
+# Do not place ROMs, keys, firmware, or console saves in this package.
+content=game:/games/your-retail-game.3ds
+user_dir=game:/azahar360-user/
+max_frames=0
+hash_interval=60
+log_interval_frames=300
+software_threads=2
+
+# Optional frame-keyed input/path script:
+# input_script=game:/scripts/test-input.txt

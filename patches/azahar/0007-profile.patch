@@ -1,0 +1,242 @@
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 6e50e11..65c8f8e 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -10,6 +10,7 @@
+ #include "core/core.h"
+ #include "core/memory.h"
+ #include "video_core/debug_utils/debug_utils.h"
++#include "video_core/profile.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/pica/vertex_loader.h"
+ #include "video_core/rasterizer_interface.h"
+@@ -1007,6 +1008,9 @@ void PicaCore::SubmitImmediate(u32 value) {
+ }
+ 
+ void PicaCore::DrawImmediate() {
++    auto& profile = VideoCore::Profile::Profiler();
++    profile.AddDraw();
++    const auto profile_start = profile.Enabled() ? profile.Now() : 0;
+     // Compile the vertex shader.
+     shader_engine->SetupBatch(vs_setup, regs.internal.vs.main_offset);
+ 
+@@ -1023,6 +1027,10 @@ void PicaCore::DrawImmediate() {
+     shader_unit.LoadInput(regs.internal.vs, immediate.input_vertex);
+     shader_engine->Run(vs_setup, shader_unit);
+     shader_unit.WriteOutput(regs.internal.vs, output);
++    if (profile.Enabled()) {
++        profile.AddVertices(1);
++        profile.AddVertexTime(profile.Now() - profile_start);
++    }
+ 
+     // Reconfigure geometry pipeline if needed.
+     if (immediate.reset_geometry_pipeline) {
+@@ -1046,6 +1054,8 @@ void PicaCore::DrawImmediate() {
+ 
+ void PicaCore::DrawArrays(bool is_indexed) {
+     MICROPROFILE_SCOPE(GPU_Drawing);
++    auto& profile = VideoCore::Profile::Profiler();
++    profile.AddDraw();
+ 
+     // Track vertex in the debug recorder.
+     if (debug_context) {
+@@ -1095,6 +1105,8 @@ void PicaCore::DrawArrays(bool is_indexed) {
+ }
+ 
+ void PicaCore::LoadVertices(bool is_indexed) {
++    auto& profile = VideoCore::Profile::Profiler();
++    const bool profile_enabled = profile.Enabled();
+     // Read and validate vertex information from the loaders
+     const auto& pipeline = regs.internal.pipeline;
+     const PAddr base_address = pipeline.vertex_attributes.GetPhysicalBaseAddress();
+@@ -1128,6 +1140,8 @@ void PicaCore::LoadVertices(bool is_indexed) {
+     geometry_pipeline.Reconfigure();
+     geometry_pipeline.Setup(shader_engine.get());
+     ASSERT(!geometry_pipeline.NeedIndexInput() || is_indexed);
++    u64 vertex_time_ns = 0;
++    u64 vertex_count = 0;
+ 
+     for (u32 index = 0; index < pipeline.num_vertices; ++index) {
+         // Indexed rendering doesn't use the start offset
+@@ -1152,6 +1166,8 @@ void PicaCore::LoadVertices(bool is_indexed) {
+         }
+ 
+         if (!vertex_cache_hit) {
++            const auto vertex_start =
++                profile_enabled ? profile.Now() : 0;
+             // Initialize data for the current vertex
+             AttributeBuffer input;
+             loader.LoadVertex(base_address, index, vertex, input, input_default_attributes);
+@@ -1166,6 +1182,10 @@ void PicaCore::LoadVertices(bool is_indexed) {
+             shader_unit.LoadInput(regs.internal.vs, input);
+             shader_engine->Run(vs_setup, shader_unit);
+             shader_unit.WriteOutput(regs.internal.vs, vs_output);
++            if (profile_enabled) {
++                ++vertex_count;
++                vertex_time_ns += profile.Now() - vertex_start;
++            }
+ 
+             // Cache the vertex when doing indexed rendering.
+             if (is_indexed) {
+@@ -1179,6 +1199,10 @@ void PicaCore::LoadVertices(bool is_indexed) {
+         // Send to geometry pipeline
+         geometry_pipeline.SubmitVertex(vs_output);
+     }
++    if (profile_enabled) {
++        profile.AddVertices(vertex_count);
++        profile.AddVertexTime(vertex_time_ns);
++    }
+ }
+ 
+ PicaCore::RenderPropertiesGuess PicaCore::GuessCmdRenderProperties(PAddr list, u32 size) {
+diff --git a/build/patchgen/stage7/src/video_core/profile.h b/src/video_core/profile.h
+new file mode 100644
+index 0000000..839dc16
+--- /dev/null
++++ b/src/video_core/profile.h
+@@ -0,0 +1,82 @@
++// Copyright 2026 Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++
++#pragma once
++
++#include <atomic>
++#include <chrono>
++#include <cstdlib>
++
++#include "common/common_types.h"
++
++namespace VideoCore::Profile {
++
++struct Counters {
++    u64 draws{};
++    u64 triangles{};
++    u64 vertices{};
++    u64 pixels_tested{};
++    u64 vertex_ns{};
++    u64 raster_ns{};
++};
++
++class SoftwareProfile {
++public:
++    static SoftwareProfile& Get() {
++        static SoftwareProfile instance;
++        return instance;
++    }
++
++    bool Enabled() const noexcept {
++        return enabled_;
++    }
++
++    u64 Now() const noexcept {
++        return static_cast<u64>(
++            std::chrono::duration_cast<std::chrono::nanoseconds>(
++                std::chrono::steady_clock::now().time_since_epoch())
++                .count());
++    }
++
++    void AddDraw() noexcept { Add(draws_); }
++    void AddTriangle() noexcept { Add(triangles_); }
++    void AddVertices(u64 count) noexcept { Add(vertices_, count); }
++    void AddPixelsTested(u64 count) noexcept { Add(pixels_tested_, count); }
++    void AddVertexTime(u64 ns) noexcept { Add(vertex_ns_, ns); }
++    void AddRasterTime(u64 ns) noexcept { Add(raster_ns_, ns); }
++
++    Counters GetAndReset() noexcept {
++        return {draws_.exchange(0, std::memory_order_relaxed),
++                triangles_.exchange(0, std::memory_order_relaxed),
++                vertices_.exchange(0, std::memory_order_relaxed),
++                pixels_tested_.exchange(0, std::memory_order_relaxed),
++                vertex_ns_.exchange(0, std::memory_order_relaxed),
++                raster_ns_.exchange(0, std::memory_order_relaxed)};
++    }
++
++private:
++    SoftwareProfile() {
++        const char* value = std::getenv("AZAHAR360_PROFILE");
++        enabled_ = value != nullptr && value[0] == '1' && value[1] == '\0';
++    }
++
++    void Add(std::atomic<u64>& counter, u64 amount = 1) noexcept {
++        if (enabled_) {
++            counter.fetch_add(amount, std::memory_order_relaxed);
++        }
++    }
++
++    bool enabled_{};
++    std::atomic<u64> draws_{};
++    std::atomic<u64> triangles_{};
++    std::atomic<u64> vertices_{};
++    std::atomic<u64> pixels_tested_{};
++    std::atomic<u64> vertex_ns_{};
++    std::atomic<u64> raster_ns_{};
++};
++
++inline SoftwareProfile& Profiler() {
++    return SoftwareProfile::Get();
++}
++
++} // namespace VideoCore::Profile
+diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
+index ad65d63..8caeb5c 100644
+--- a/src/video_core/renderer_software/sw_rasterizer.cpp
++++ b/src/video_core/renderer_software/sw_rasterizer.cpp
+@@ -8,10 +8,12 @@
+ #include "common/logging/log.h"
+ #include "common/microprofile.h"
+ #include "common/quaternion.h"
++#include "common/scope_exit.h"
+ #include "common/vector_math.h"
+ #include "core/memory.h"
+ #include "video_core/pica/output_vertex.h"
+ #include "video_core/pica/pica_core.h"
++#include "video_core/profile.h"
+ #include "video_core/renderer_software/sw_framebuffer.h"
+ #include "video_core/renderer_software/sw_lighting.h"
+ #include "video_core/renderer_software/sw_proctex.h"
+@@ -129,6 +131,7 @@ RasterizerSoftware::RasterizerSoftware(Memory::MemorySystem& memory_, Pica::Pica
+ 
+ void RasterizerSoftware::AddTriangle(const Pica::OutputVertex& v0, const Pica::OutputVertex& v1,
+                                      const Pica::OutputVertex& v2) {
++    VideoCore::Profile::Profiler().AddTriangle();
+     /**
+      * Clipping a planar n-gon against a plane will remove at least 1 vertex and introduces 2 at
+      * the new edge (or less in degenerate cases). As such, we can say that each clipping plane
+@@ -251,6 +254,15 @@ void RasterizerSoftware::MakeScreenCoords(Vertex& vtx) {
+ 
+ void RasterizerSoftware::ProcessTriangle(const Vertex& v0, const Vertex& v1, const Vertex& v2,
+                                          bool reversed) {
++    auto& profile = VideoCore::Profile::Profiler();
++    const auto profile_start =
++        profile.Enabled() && !reversed ? profile.Now() : 0;
++    SCOPE_EXIT({
++        if (profile_start != 0) {
++            profile.AddRasterTime(profile.Now() - profile_start);
++        }
++    });
++    const bool profile_enabled = profile.Enabled();
+     MICROPROFILE_SCOPE(GPU_Rasterization);
+ 
+     // Vertex positions in rasterizer coordinates
+@@ -327,7 +339,11 @@ void RasterizerSoftware::ProcessTriangle(const Vertex& v0, const Vertex& v1, con
+     // TODO: Not sure if looping through x first might be faster
+     for (u16 y = min_y + 8; y < max_y; y += 0x10) {
+         const auto process_scanline = [&, y] {
++            u64 pixels_tested = 0;
+             for (u16 x = min_x + 8; x < max_x; x += 0x10) {
++                if (profile_enabled) {
++                    ++pixels_tested;
++                }
+                 // Do not process the pixel if it's inside the scissor box and the scissor mode is
+                 // set to Exclude.
+                 if (regs.rasterizer.scissor_test.mode == RasterizerRegs::ScissorMode::Exclude) {
+@@ -488,6 +504,9 @@ void RasterizerSoftware::ProcessTriangle(const Vertex& v0, const Vertex& v1, con
+                     fb.DrawPixel(x >> 4, y >> 4, result);
+                 }
+             }
++            if (profile_enabled) {
++                profile.AddPixelsTested(pixels_tested);
++            }
+         };
+         sw_workers.QueueWork(std::move(process_scanline));
+     }

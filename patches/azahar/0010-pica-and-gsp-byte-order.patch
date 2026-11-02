@@ -1,0 +1,465 @@
+diff --git a/src/video_core/pica/pica_bit_field.h b/src/video_core/pica/pica_bit_field.h
+new file mode 100644
+index 0000000..3e50e00
+--- /dev/null
++++ b/src/video_core/pica/pica_bit_field.h
+@@ -0,0 +1,23 @@
++// Copyright 2026 Azahar360 contributors
++// Licensed under GPLv2 or any later version
++
++#pragma once
++
++#include <bit>
++#include <cstddef>
++#include <type_traits>
++
++#include "common/bit_field.h"
++
++namespace Pica {
++
++// PICA registers are copied through native u32 register storage rather than
++// mapped directly to little-endian guest memory.
++template <std::size_t Position, std::size_t Bits, typename T>
++using BitField = ::BitField<Position, Bits, T, KeepTag>;
++
++static_assert(std::endian::native != std::endian::little ||
++                  std::is_same_v<BitField<0, 1, u32>, ::BitField<0, 1, u32>>,
++              "Pica::BitField must preserve ::BitField on little-endian hosts");
++
++} // namespace Pica
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 96eafe8..5140612 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -17,6 +17,9 @@
+ #include "video_core/rasterizer_interface.h"
+ #include "video_core/shader/shader.h"
+ 
++#include <cstring>
++#include <vector>
++
+ namespace Pica {
+ 
+ MICROPROFILE_DEFINE(GPU_Drawing, "GPU", "Drawing", MP_RGB(50, 50, 240));
+@@ -291,8 +294,9 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
+                 u32 run = 0;
+ 
+                 while (run < batch_size && index + 1 < cmd_list.length) {
+-                    const u32 value = cmd_list.head[index];
+-                    const CommandHeader header{cmd_list.head[index + 1]};
++                    const u32 value = static_cast<u32>(cmd_list.head[index]);
++                    const CommandHeader header{
++                        static_cast<u32>(cmd_list.head[index + 1])};
+ 
+                     // If extra handling is needed stop and fallback to slower path.
+                     if (header.extra_data_length != 0 || header.cmd_id >= RegsInternal::NUM_REGS ||
+@@ -330,8 +334,10 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
+         skip_fast_path = false;
+ 
+         // Read the header and the value to write.
+-        const u32 value = cmd_list.head[cmd_list.current_index++];
+-        const CommandHeader header{cmd_list.head[cmd_list.current_index++]};
++        const u32 value =
++            static_cast<u32>(cmd_list.head[cmd_list.current_index++]);
++        const CommandHeader header{
++            static_cast<u32>(cmd_list.head[cmd_list.current_index++])};
+ 
+         // Write to the requested PICA register.
+         WriteInternalReg(header.cmd_id, value, header.parameter_mask, stop_requested);
+@@ -349,12 +355,13 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
+                     break;
+                 }
+                 const u32 cmd = header.cmd_id + (header.group_commands ? i + 1 : 0);
+-                const u32 extra_value = cmd_list.head[cmd_list.current_index++];
++                const u32 extra_value =
++                    static_cast<u32>(cmd_list.head[cmd_list.current_index++]);
+                 WriteInternalReg(cmd, extra_value, header.parameter_mask, stop_requested);
+             }
+         } else {
+             // Handle commands with extra length.
+-            const u32* extra = &cmd_list.head[cmd_list.current_index];
++            const u32_le* extra = &cmd_list.head[cmd_list.current_index];
+             cmd_list.current_index += count;
+ 
+             if (!header.group_commands) {
+@@ -854,7 +861,7 @@ void PicaCore::HandleSpecialReg(u32 id, u32 value, bool& stop_requested) {
+ }
+ 
+ // Handle batch register writes
+-void PicaCore::WriteInternalRegBatch(u32 id, const u32* values, u32 count, u32 mask,
++void PicaCore::WriteInternalRegBatch(u32 id, const u32_le* values, u32 count, u32 mask,
+                                      bool& stop_requested) {
+     if (id >= RegsInternal::NUM_REGS) [[unlikely]] {
+         // Writes to OOB registers are no-op.
+@@ -870,23 +877,29 @@ void PicaCore::WriteInternalRegBatch(u32 id, const u32* values, u32 count, u32 m
+     // Only write the last value to the register array.
+     // Batch handlers should take this in mind.
+     regs.internal.reg_array[id] =
+-        (regs.internal.reg_array[id] & ~write_mask) | (values[count - 1] & write_mask);
++        (regs.internal.reg_array[id] & ~write_mask) |
++        (static_cast<u32>(values[count - 1]) & write_mask);
+     dirty_regs.Set(id);
+ 
+     if (reg_impl_flags_lut[id].SupportsBatch()) {
+         // If the register supports batch then call the handler.
+-        HandleSpecialRegBatch(id, values, count);
++        std::vector<u32> decoded(count);
++        for (u32 i = 0; i < count; ++i) {
++            decoded[i] = static_cast<u32>(values[i]);
++        }
++        HandleSpecialRegBatch(id, decoded.data(), count);
+     } else if (reg_impl_flags_lut[id].NeedsSpecialHandling()) [[unlikely]] {
+         // Unlikely as all special regs that make sense to use batch mode already
+         // support batch handling.
+         for (u32 i = 0; i < count && !stop_requested; ++i) {
+-            HandleSpecialReg(id, values[i], stop_requested);
++            HandleSpecialReg(id, static_cast<u32>(values[i]), stop_requested);
+         }
+     }
+ }
+ 
+ // Handle sequential register writes.
+-void PicaCore::WriteInternalRegSequential(u32 id, const u32* __restrict values, u32 count, u32 mask,
++void PicaCore::WriteInternalRegSequential(u32 id, const u32_le* __restrict values, u32 count,
++                                          u32 mask,
+                                           bool& stop_requested) {
+     if (id + count > RegsInternal::NUM_REGS) [[unlikely]] {
+         // Writes to OOB registers are no-op.
+@@ -922,9 +935,10 @@ void PicaCore::WriteInternalRegSequential(u32 id, const u32* __restrict values,
+             // Allows the compiler to auto-vectorize thanks to the __restrict keywords.
+             // Verified in MSVC that vectorization is happening.
+             u32* __restrict batch_dst = dst + offset;
+-            const u32* __restrict batch_src = values + offset;
++            const u32_le* __restrict batch_src = values + offset;
+             for (u32 i = 0; i < batch_count; ++i) {
+-                batch_dst[i] = (batch_dst[i] & ~write_mask) | (batch_src[i] & write_mask);
++                batch_dst[i] = (batch_dst[i] & ~write_mask) |
++                               (static_cast<u32>(batch_src[i]) & write_mask);
+             }
+ 
+             dirty_regs.SetRange(reg, batch_count);
+@@ -933,7 +947,8 @@ void PicaCore::WriteInternalRegSequential(u32 id, const u32* __restrict values,
+         // Whatever register stopped the batch (if we didn't reach the end)
+         // needs individual handling, then resume batching after it.
+         if (offset < count) {
+-            WriteInternalReg(id + offset, values[offset], mask, stop_requested);
++            WriteInternalReg(id + offset, static_cast<u32>(values[offset]), mask,
++                             stop_requested);
+             ++offset;
+         }
+     }
+@@ -1124,7 +1139,6 @@ void PicaCore::LoadVertices(bool is_indexed) {
+         // for the vertex attributes. Return early if that is the case.
+         return;
+     }
+-    const u16* index_address_16 = reinterpret_cast<const u16*>(index_address_8);
+     const bool index_u16 = index_info.format != 0;
+ 
+     // Simple circular-replacement vertex cache
+@@ -1148,9 +1162,14 @@ void PicaCore::LoadVertices(bool is_indexed) {
+ 
+     for (u32 index = 0; index < pipeline.num_vertices; ++index) {
+         // Indexed rendering doesn't use the start offset
+-        const u32 vertex = is_indexed
+-                               ? (index_u16 ? index_address_16[index] : index_address_8[index])
+-                               : (index + pipeline.vertex_offset);
++        u32 vertex = index + pipeline.vertex_offset;
++        if (is_indexed) {
++            if (index_u16) {
++                vertex = DecodeIndex16(index_address_8 + index * sizeof(u16_le));
++            } else {
++                vertex = index_address_8[index];
++            }
++        }
+ 
+         bool vertex_cache_hit = false;
+         if (is_indexed) {
+@@ -1263,8 +1282,10 @@ PicaCore::RenderPropertiesGuess PicaCore::GuessCmdRenderProperties(PAddr list, u
+         }
+ 
+         // Read the header and the value to write.
+-        const u32 value = cmd_list.head[cmd_list.current_index++];
+-        const CommandHeader header{cmd_list.head[cmd_list.current_index++]};
++        const u32 value =
++            static_cast<u32>(cmd_list.head[cmd_list.current_index++]);
++        const CommandHeader header{
++            static_cast<u32>(cmd_list.head[cmd_list.current_index++])};
+ 
+         // Write to the requested PICA register.
+         if (process_write(header.cmd_id, value))
+@@ -1273,7 +1294,8 @@ PicaCore::RenderPropertiesGuess PicaCore::GuessCmdRenderProperties(PAddr list, u
+         // Write any extra paramters as well.
+         for (u32 i = 0; i < header.extra_data_length; ++i) {
+             const u32 cmd = header.cmd_id + (header.group_commands ? i + 1 : 0);
+-            const u32 extra_value = cmd_list.head[cmd_list.current_index++];
++            const u32 extra_value =
++                static_cast<u32>(cmd_list.head[cmd_list.current_index++]);
+             if (process_write(cmd, extra_value))
+                 break;
+         }
+@@ -1291,7 +1313,7 @@ void PicaCore::CommandList::serialize(Archive& ar, const u32 file_version) {
+     ar & current_index;
+     if (Archive::is_loading::value) {
+         const u8* ptr = Core::System::GetInstance().Memory().GetPhysicalPointer(addr);
+-        head = reinterpret_cast<const u32*>(ptr);
++        head = reinterpret_cast<const u32_le*>(ptr);
+     }
+ }
+ 
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index a3c9cb1..2ea03e7 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -5,10 +5,12 @@
+ #pragma once
+ 
+ #include "common/common_types.h"
++#include "common/swap.h"
+ #include "core/hle/service/gsp/gsp_interrupt.h"
+ #include "video_core/pica/dirty_regs.h"
+ #include "video_core/pica/geometry_pipeline.h"
+ #include "video_core/pica/packed_attribute.h"
++#include "video_core/pica/pica_bit_field.h"
+ #include "video_core/pica/primitive_assembly.h"
+ #include "video_core/pica/regs_external.h"
+ #include "video_core/pica/regs_internal.h"
+@@ -16,6 +18,8 @@
+ #include "video_core/pica/shader_setup.h"
+ #include "video_core/pica/shader_unit.h"
+ 
++#include <cstring>
++
+ namespace Memory {
+ class MemorySystem;
+ }
+@@ -26,6 +30,12 @@ class RasterizerInterface;
+ 
+ namespace Pica {
+ 
++inline u16 DecodeIndex16(const u8* index) {
++    u16_le value;
++    std::memcpy(&value, index, sizeof(value));
++    return static_cast<u16>(value);
++}
++
+ class DebugContext;
+ class ShaderEngine;
+ 
+@@ -127,10 +137,10 @@ private:
+ 
+     void HandleSpecialReg(u32 id, u32 value, bool& stop_requested);
+ 
+-    void WriteInternalRegBatch(u32 id, const u32* values, u32 count, u32 mask,
++    void WriteInternalRegBatch(u32 id, const u32_le* values, u32 count, u32 mask,
+                                bool& stop_requested);
+ 
+-    void WriteInternalRegSequential(u32 id, const u32* __restrict values, u32 count, u32 mask,
++    void WriteInternalRegSequential(u32 id, const u32_le* __restrict values, u32 count, u32 mask,
+                                     bool& stop_requested);
+ 
+     void WriteInternalReg(u32 id, u32 value, u32 mask, bool& stop_requested);
+@@ -168,13 +178,13 @@ public:
+ 
+     struct CommandList {
+         PAddr addr;
+-        const u32* head;
++        const u32_le* head;
+         u32 current_index;
+         u32 length;
+ 
+         void Reset(PAddr addr, const u8* head, u32 size) {
+             this->addr = addr;
+-            this->head = reinterpret_cast<const u32*>(head);
++            this->head = reinterpret_cast<const u32_le*>(head);
+             this->length = size / sizeof(u32);
+             current_index = 0;
+         }
+diff --git a/src/video_core/pica/regs_external.h b/src/video_core/pica/regs_external.h
+index 760f711..c6e05f7 100644
+--- a/src/video_core/pica/regs_external.h
++++ b/src/video_core/pica/regs_external.h
+@@ -11,6 +11,7 @@
+ #include "common/bit_field.h"
+ #include "common/common_funcs.h"
+ #include "core/memory.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ namespace Pica {
+ 
+diff --git a/src/video_core/pica/regs_framebuffer.h b/src/video_core/pica/regs_framebuffer.h
+index 2de1f01..2ad09d4 100644
+--- a/src/video_core/pica/regs_framebuffer.h
++++ b/src/video_core/pica/regs_framebuffer.h
+@@ -9,6 +9,7 @@
+ #include "common/common_funcs.h"
+ #include "common/common_types.h"
+ #include "common/logging/log.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ namespace Pica {
+ 
+diff --git a/src/video_core/pica/regs_lcd.h b/src/video_core/pica/regs_lcd.h
+index 8455c0c..c8409e6 100644
+--- a/src/video_core/pica/regs_lcd.h
++++ b/src/video_core/pica/regs_lcd.h
+@@ -10,6 +10,7 @@
+ #include "common/common_funcs.h"
+ #include "common/common_types.h"
+ #include "common/vector_math.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ #define LCD_REG_INDEX(field_name) (offsetof(Pica::RegsLcd, field_name) / sizeof(u32))
+ 
+diff --git a/src/video_core/pica/regs_lighting.h b/src/video_core/pica/regs_lighting.h
+index 427006f..bfecd22 100644
+--- a/src/video_core/pica/regs_lighting.h
++++ b/src/video_core/pica/regs_lighting.h
+@@ -11,6 +11,7 @@
+ #include "common/common_funcs.h"
+ #include "common/common_types.h"
+ #include "common/vector_math.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ namespace Pica {
+ 
+diff --git a/src/video_core/pica/regs_pipeline.h b/src/video_core/pica/regs_pipeline.h
+index 832d53b..0428ac8 100644
+--- a/src/video_core/pica/regs_pipeline.h
++++ b/src/video_core/pica/regs_pipeline.h
+@@ -9,6 +9,7 @@
+ #include "common/bit_field.h"
+ #include "common/common_funcs.h"
+ #include "common/common_types.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ namespace Pica {
+ 
+diff --git a/src/video_core/pica/regs_rasterizer.h b/src/video_core/pica/regs_rasterizer.h
+index f0f25fb..7746277 100644
+--- a/src/video_core/pica/regs_rasterizer.h
++++ b/src/video_core/pica/regs_rasterizer.h
+@@ -10,6 +10,7 @@
+ #include "common/common_funcs.h"
+ #include "common/math_util.h"
+ #include "common/vector_math.h"
++#include "video_core/pica/pica_bit_field.h"
+ #include "video_core/pica_types.h"
+ 
+ namespace Pica {
+diff --git a/src/video_core/pica/regs_shader.h b/src/video_core/pica/regs_shader.h
+index a6194b6..f88c264 100644
+--- a/src/video_core/pica/regs_shader.h
++++ b/src/video_core/pica/regs_shader.h
+@@ -8,6 +8,7 @@
+ #include "common/common_funcs.h"
+ #include "common/common_types.h"
+ #include "common/vector_math.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ namespace Pica {
+ 
+diff --git a/src/video_core/pica/regs_texturing.h b/src/video_core/pica/regs_texturing.h
+index 02b546a..e1dadcb 100644
+--- a/src/video_core/pica/regs_texturing.h
++++ b/src/video_core/pica/regs_texturing.h
+@@ -10,6 +10,7 @@
+ #include "common/bit_field.h"
+ #include "common/common_funcs.h"
+ #include "common/common_types.h"
++#include "video_core/pica/pica_bit_field.h"
+ 
+ namespace Pica {
+ 
+diff --git a/src/video_core/pica/vertex_loader.h b/src/video_core/pica/vertex_loader.h
+index ff0dcfd..1a777b2 100644
+--- a/src/video_core/pica/vertex_loader.h
++++ b/src/video_core/pica/vertex_loader.h
+@@ -5,15 +5,34 @@
+ #pragma once
+ 
+ #include "core/memory.h"
++#include "common/swap.h"
+ #include "video_core/pica/output_vertex.h"
+ #include "video_core/pica/regs_pipeline.h"
+ 
++#include <cstring>
++#include <type_traits>
++
+ namespace Memory {
+ class MemorySystem;
+ }
+ 
+ namespace Pica {
+ 
++template <typename T>
++T DecodeVertexAttribute(const u8* component) {
++    if constexpr (std::is_same_v<T, s16>) {
++        s16_le value;
++        std::memcpy(&value, component, sizeof(value));
++        return static_cast<s16>(value);
++    } else if constexpr (std::is_same_v<T, f32>) {
++        float_le value;
++        std::memcpy(&value, component, sizeof(value));
++        return static_cast<f32>(value);
++    } else {
++        return static_cast<T>(*component);
++    }
++}
++
+ class VertexLoader {
+ public:
+     explicit VertexLoader(Memory::MemorySystem& memory_, const PipelineRegs& regs);
+@@ -24,9 +43,10 @@ public:
+ 
+     template <typename T>
+     void LoadAttribute(PAddr source_addr, u32 attrib, AttributeBuffer& out) const {
+-        const T* data = reinterpret_cast<const T*>(memory.GetPhysicalPointer(source_addr));
++        const u8* data = memory.GetPhysicalPointer(source_addr);
+         for (u32 comp = 0; comp < vertex_attribute_elements[attrib]; ++comp) {
+-            out[attrib][comp] = f24::FromFloat32(data[comp]);
++            out[attrib][comp] = f24::FromFloat32(
++                DecodeVertexAttribute<T>(data + comp * sizeof(T)));
+         }
+     }
+ 
+diff --git a/src/core/hle/service/gsp/gsp_gpu.cpp b/src/core/hle/service/gsp/gsp_gpu.cpp
+index 5c44df9..c8fb0b3 100644
+--- a/src/core/hle/service/gsp/gsp_gpu.cpp
++++ b/src/core/hle/service/gsp/gsp_gpu.cpp
+@@ -188,7 +188,7 @@ static Result WriteHWRegs(u32 base_address, u32 size_in_bytes, std::span<const u
+ 
+     std::size_t offset = 0;
+     while (size_in_bytes > 0) {
+-        u32 value;
++        u32_le value;
+         std::memcpy(&value, &data[offset], sizeof(u32));
+         gpu.WriteReg(REGS_BEGIN + base_address, value);
+ 
+@@ -237,7 +237,7 @@ static Result WriteHWRegsWithMask(u32 base_address, u32 size_in_bytes, std::span
+         const u32 reg_address = base_address + REGS_BEGIN;
+         u32 reg_value = gpu.ReadReg(reg_address);
+ 
+-        u32 value, mask;
++        u32_le value, mask;
+         std::memcpy(&value, &data[offset], sizeof(u32));
+         std::memcpy(&mask, &masks[offset], sizeof(u32));
+ 
+@@ -367,7 +367,7 @@ void GSP_GPU::WriteHWRegRepeat(Kernel::HLERequestContext& ctx) {
+         return;
+     }
+     for (u32 offset = 0; offset < size_bytes; offset += sizeof(u32)) {
+-        u32 value;
++        u32_le value;
+         std::memcpy(&value, &src_data[offset], sizeof(u32));
+         system.GPU().WriteReg(REGS_BEGIN + reg_addr, value);
+     }
+@@ -405,7 +405,8 @@ void GSP_GPU::ReadHWRegs(Kernel::HLERequestContext& ctx) {
+ 
+     std::vector<u8> buffer(size);
+     for (u32 word = 0; word < size / sizeof(u32); ++word) {
+-        const u32 data = system.GPU().ReadReg(REGS_BEGIN + reg_addr + word * sizeof(u32));
++        const u32_le data =
++            system.GPU().ReadReg(REGS_BEGIN + reg_addr + word * sizeof(u32));
+         std::memcpy(buffer.data() + word * sizeof(u32), &data, sizeof(u32));
+     }
+ 

@@ -1,0 +1,13 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index d474bed..a0f753d 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -66,7 +66,7 @@ if (MSVC)
+         /W3
+ 
+         /we4062 # Enumerator 'identifier' in a switch of enum 'enumeration' is not handled
+-        /we4189 # 'identifier': local variable is initialized but not referenced
++        /wd4189 # Disabled frontend branches leave input mapping locals unused.
+         /we4265 # 'class': class has virtual functions, but destructor is not virtual
+         /we4388 # 'expression': signed/unsigned mismatch
+         /we4389 # 'operator': signed/unsigned mismatch

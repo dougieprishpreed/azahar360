@@ -47,13 +47,27 @@ portable and integration self-tests. It has not been run on a console.
 `build/correction-xbox360/build-manifest.txt` records provenance and artifact
 hashes.
 
+The shared Windows evidence is separate. The latest portable regression passed
+CTest 3/3 and its 300-frame homebrew smoke retained
+`0x86B774434505AC55`; the host-viewed Windows GL gameplay result reached
+controllable World 1-1 movement and jump. See
+`docs/reports/2026-11-01-windows-retail-status.md`.
+
+The console game-capable source target is present but has not been linked. It
+uses the pinned Azahar pin, patches 0001-0016, the xSDK offline network
+profile, a real software-frame texture/quad presentation path, a headless BE
+runner, and `tools/build/stage_xbox360.sh`. Its build manifest and map must be
+produced by the host's full game link before any staging claim is made.
+
 ## Next Work
 
-Run the XEX on the user's hardware and return the exact log path printed by
-the title plus the manifest. Only a physical-console log advances the hardware
-gate. The next software gate is a bounded Azahar/xSDK configure audit.
+Take a fresh game snapshot, configure with the full Azahar/Xbox 360 target,
+then complete the ELF/XEX link with keep-going diagnostics. Stage only the
+result whose manifest says `variant=game`, whose XEX begins with `XEX2`, and
+whose SHA-256 matches the manifest. Run the bounded BE headless homebrew test
+when practical. Only a physical-console log advances the hardware gate.
 
-## Strategic Review
+## Historical Strategic Review
 
 Read `docs/reports/2026-11-01-comprehensive-review.md` before the next
 implementation phase. Opus's fresh assessment recommends freezing frontend
@@ -62,3 +76,17 @@ xSDK compile probes and a shader census without waiting for a console log.
 Hardware feedback should run in parallel and gate only hardware claims.
 These are review recommendations; this review session changed documentation,
 not emulator code.
+
+## Windows Retail Result
+
+Windows compile/link, the real in-tree static core, golden homebrew smoke, and
+controllable retail World 1-1 gameplay are verified in
+`docs/reports/2026-11-01-windows-retail-status.md`. Host-reviewed GL captures
+show Mario traversing the level and jumping.
+
+The validated comfort policy selects two logical CPUs on distinct physical
+cores, uses BelowNormal and kill-on-close, and supplies a hard CPU-rate
+fallback. Build and emulator launches continue through
+`tools/build/build_windows_azahar.ps1` and `tools/run_windows_emulator.ps1`.
+The earlier 100% CPU run, session `40439`, and pre-launcher behavior are
+historical details in the dated report, not current execution state.

@@ -23,8 +23,10 @@
   console through xost, so runtime shader compilation exists.
 - **MEASURED:** the foundation portable tests pass under PowerPC big-endian
   Linux emulation (`qemu-ppc`; GCC 14.2). This is not Xbox hardware evidence.
-- **OUTSTANDING:** Azahar has not been built for xSDK and no 3DS software or
-  frame has run on Xbox 360. Hardware status remains **not tested**.
+- **CURRENT (2026-11-02):** selected Azahar/xSDK objects and the Windows shared
+  core are built, and the Windows path has verified retail gameplay. The
+  game-capable Xbox ELF/XEX is not yet linked; no 3DS software or frame has run
+  on Xbox 360. Hardware status remains **not tested**.
 
 Lead: opus-project-lead (claude-opus-5-5). Independent reviewer: Codex gpt-6.1-sol. Builder: crack_builder (deepseek-v4.1-flash).
 Date: 2026-11-01. Source: full read of `.orchestration/original-project-prompt.txt` (814 lines).
@@ -103,7 +105,7 @@ Memory budget (to be measured, not assumed): 512 MB unified. Old-3DS FCRAM 128 M
 
 ---
 
-## 4. This session (foundation slice): deliverables and acceptance
+## 4. Historical foundation slice (2026-11-01): deliverables and acceptance
 
 In scope:
 1. **G0**: in-place `git init`, remote added, remote state checked, no existing remote history overwritten. `.orchestration/` is never deleted and is git-ignored.
@@ -115,7 +117,10 @@ In scope:
 7. **Target attempt (G2)**: if xSDK is verified and buildable within the job ceiling, build a diagnostic `default.xex` (log to file, report pointer width/endianness/timer, read pad, clean exit), plus `docs/HARDWARE_TESTING.md`. Otherwise record an exact blocker with the error output and no XEX.
 8. **Docs**: README, BUILDING, ARCHITECTURE, PROGRESS, HANDOFF, AGENTS, LICENSE (GPL-2.0-or-later), each concise and accurate.
 
-Out of scope this session: Azahar compiled for the target, any JIT, any Vulkan4Xenon renderer, performance work, game loading. A host-side Azahar configure/build probe is a **stretch goal**, allowed only after items 1–8 pass, run alone at ≤2 jobs and time-boxed.
+That foundation slice kept Azahar target compilation, JIT work, a Vulkan4Xenon
+renderer, performance, and game loading out of scope. Subsequent dated reports
+and evidence record the later Windows gameplay and console-source work. Those
+later results do not change the earlier acceptance record.
 
 Acceptance checks:
 - A clean-checkout host build plus `ctest` passes. Output is captured in the completion report.

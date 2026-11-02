@@ -1,5 +1,7 @@
 #include "platform/host/host_platform.h"
 
+#include "common/frame_hash.h"
+
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -12,15 +14,6 @@
 
 namespace azahar360::platform {
 namespace {
-
-std::uint64_t HashBytes(const std::uint8_t* bytes, std::size_t size) {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (std::size_t index = 0; index < size; ++index) {
-        hash ^= bytes[index];
-        hash *= 1099511628211ULL;
-    }
-    return hash;
-}
 
 void WriteLe16(std::ofstream& output, std::uint16_t value) {
     const char bytes[2] = {
@@ -189,7 +182,7 @@ void HostPlatform::PresentFrame(const std::uint8_t* rgba, std::uint32_t width,
         return;
     }
     const auto size = static_cast<std::size_t>(width) * height * 4U;
-    last_frame_hash_ = HashBytes(rgba, size);
+    last_frame_hash_ = azahar360::HashBytes(rgba, size);
     ++frame_count_;
     if (options_.write_ppm) {
         const auto path = std::filesystem::path(options_.root_directory) /

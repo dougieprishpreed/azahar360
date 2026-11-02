@@ -2,6 +2,23 @@
 
 Date: 2026-11-01
 
+## Current Status (2026-11-02)
+
+- The shared Windows portable executable has verified retail control: World
+  1-1 traversal and an airborne jump were host-viewed. The labelled Windows GL
+  iteration build produced that result; the portable software path retains its
+  golden homebrew hash. This is Windows evidence only.
+- The console/X2 source pass now includes a real Azahar Xbox 360 game target,
+  a platform-isolated software RGBA presentation path through the xSDK GPU, an
+  offline HTTP/TLS/NUS profile, selected BE HLE/GSP/HID corrections, a portable
+  BE headless runner, manifest builder, and guarded real-game stager.
+- Final Windows regression after patches 0010-0016 passed CTest 3/3. The
+  300-frame homebrew smoke retained frame-120 and frame-300 hash
+  `0x86B774434505AC55`.
+- The game-capable XEX has not yet been linked. The next host action is a fresh
+  game configure and full ELF/XEX link. No archive, diagnostic, or header test
+  is called the game XEX.
+
 Technical acceptance: the bounded foundation passed Opus project-lead review
 and Codex's independent staged-source verification. The clean staged Debug
 build runs all 265 checks successfully. See
@@ -59,28 +76,25 @@ installing conflicting GCC packages: it downloads/extracts exact
 headers, binutils, runtime libraries, and qemu. Its regenerated C++ probe ran
 as `4 big probe`.
 
-## Not Tested
+## Current Gates
 
-- G6 and later physical-hardware gates are **not tested**. No Xbox 360 log
-  has been returned.
-- The target XEX has never run on a console.
-- Azahar has not been built with this frontend or for xSDK.
-- No emulated game frame, ARM execution, or performance result exists.
+- The Windows shared source is independently verified. The labelled GL
+  iteration build reached controllable retail World 1-1 gameplay with movement
+  and jump captured and host-reviewed. The portable reference passes CTest
+  3/3 and retains frame-120 hash `0x86B774434505AC55`.
+- All build and runtime wrappers use the validated two-physical-core affinity,
+  kill-on-close Job Object, BelowNormal priority, bounded software worker
+  count, and optional hard CPU-rate fallback. The earlier 100% CPU run and
+  pre-launcher state are historical report material.
+- The experimental game-capable Xbox 360 target and patch queue 0001-0016
+  exist in source. Its full ELF/XEX has not been linked, no game XEX has been
+  staged, and no console run or performance result exists.
+- Remaining target risks are the unresolved full-link symbol/image class,
+  Azahar's 256 MiB guest allocation and total memory headroom, full-core BE
+  behavior beyond selected probes, console speed, and the separate PICA/V4X
+  hardware-renderer work. The current software-frame xSDK presentation path is
+  not a Vulkan4Xenon renderer.
 
-## Remaining Limits
-
-- Azahar's C++20 dependency graph and 256 MiB unconditional FCRAM allocation
-  remain unresolved within a 512 MiB unified-memory target.
-- xSDK reports 32-bit pointers/long and big-endian integer and float word
-  order. Larger Azahar libraries and allocators have not been ported.
-- PICA shader coverage on Vulkan4Xenon is unknown and its compute/storage
-  feature set is restricted.
-- The diagnostic XEX bundles substantial C++ test/runtime code. Its size and
-  runtime cost do not represent a production Azahar image.
-
-## Next Gate
-
-Run the diagnostic on user-owned hardware and return the printed log plus
-manifest. Then time-box G8: configure the smallest Azahar interpreter and
-software-renderer target with one build, two jobs, and a recorded dependency
-failure matrix.
+The next action is the host's fresh game configure and full ELF/XEX link,
+followed by bounded BE1 and guarded staging only from a matching
+`variant=game` manifest and `XEX2` file.

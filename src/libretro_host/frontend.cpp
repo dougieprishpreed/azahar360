@@ -141,6 +141,10 @@ bool LibretroHost::Initialize(const CoreInterface& core) {
             ReleaseActiveHost();
             return false;
         }
+        if (!ValidateConfiguredOptions()) {
+            ReleaseActiveHost();
+            return false;
+        }
 
         initialized_ = true;
         core_.init();
@@ -222,6 +226,42 @@ bool LibretroHost::LoadGame(const std::string& path) {
             return false;
         }
         ConfigureAv(av_info);
+        if (hardware_requested_) {
+            auto* hardware = platform_.hardware_video();
+            if (hardware == nullptr) {
+                SetError("hardware renderer requested without a video backend");
+                Shutdown();
+                return false;
+            }
+            platform::HardwareContextRequest request;
+            request.api = platform::HardwareContextRequest::Api::OpenGLCore;
+            request.major = hardware_render_.version_major;
+            request.minor = hardware_render_.version_minor;
+            request.depth = hardware_render_.depth;
+            request.stencil = hardware_render_.stencil;
+            request.bottom_left_origin = hardware_render_.bottom_left_origin;
+            request.debug = hardware_render_.debug_context;
+            auto context_error = std::string{};
+            if (!hardware->CreateContext(request, context_error)) {
+                SetError("hardware context creation failed: " + context_error);
+                Shutdown();
+                return false;
+            }
+            hardware_context_created_ = true;
+            hardware->ResizeFramebuffer(av_info.geometry.max_width,
+                                        av_info.geometry.max_height);
+            if (hardware_render_.context_reset == nullptr) {
+                SetError("hardware core did not provide context_reset");
+                Shutdown();
+                return false;
+            }
+            hardware_context_reset_called_ = true;
+            hardware_render_.context_reset();
+            if (callback_failed()) {
+                Shutdown();
+                return false;
+            }
+        }
         SetError("");
         LogThreadSafe("loaded content: " + path);
         return !callback_failed();
@@ -305,6 +345,19 @@ bool LibretroHost::Reset() {
 
 void LibretroHost::UnloadGame() {
     if (initialized_ && loaded_) {
+        if (hardware_context_reset_called_) {
+            hardware_context_reset_called_ = false;
+            if (hardware_render_.context_destroy != nullptr) {
+                try {
+                    hardware_render_.context_destroy();
+                } catch (const std::exception& error) {
+                    SetError(std::string("hardware context destroy exception: ") +
+                             error.what());
+                } catch (...) {
+                    SetError("unknown exception escaped hardware context destroy");
+                }
+            }
+        }
         try {
             core_.unload_game();
         } catch (const std::exception& error) {
@@ -327,6 +380,12 @@ void LibretroHost::Shutdown() {
             SetError(std::string("core deinit exception: ") + error.what());
         } catch (...) {
             SetError("unknown exception escaped core deinit");
+        }
+    }
+    if (hardware_context_created_) {
+        hardware_context_created_ = false;
+        if (auto* hardware = platform_.hardware_video()) {
+            hardware->DestroyContext();
         }
     }
     if (!core_name_.empty()) {
@@ -392,11 +451,18 @@ void LibretroHost::ResetSessionState() {
     system_info_ = {};
     av_info_ = {};
     geometry_ = {};
+    hardware_render_ = {};
+    hardware_width_ = 0;
+    hardware_height_ = 0;
+    hardware_requested_ = false;
+    hardware_context_created_ = false;
+    hardware_context_reset_called_ = false;
     has_system_info_ = false;
     callback_failed_.store(false, std::memory_order_release);
     pixel_format_ = PixelFormat::rgb1555;
     unsupported_environment_.clear();
     unsupported_environment_count_ = 0;
+    registered_options_.clear();
 }
 
 void LibretroHost::ResetContentState() {
@@ -409,6 +475,8 @@ void LibretroHost::ResetContentState() {
     av_info_ = {};
     geometry_ = {};
     shutdown_requested_ = false;
+    hardware_width_ = 0;
+    hardware_height_ = 0;
     duplicate_frame_count_ = 0;
     frame_count_ = 0;
     audio_frames_accepted_ = 0;
@@ -514,10 +582,37 @@ std::int16_t LibretroHost::InputStateCallback(unsigned port, unsigned device,
     }
 }
 
+std::uintptr_t RETRO_CALLCONV
+LibretroHost::HardwareFramebufferCallback() noexcept {
+    LibretroHost* host = g_active_libretro_host.load(std::memory_order_acquire);
+    if (host == nullptr) {
+        return 0;
+    }
+    auto* hardware = host->platform_.hardware_video();
+    return hardware == nullptr ? 0 : hardware->CurrentFramebuffer();
+}
+
+retro_proc_address_t RETRO_CALLCONV
+LibretroHost::HardwareProcAddressCallback(const char* name) noexcept {
+    LibretroHost* host = g_active_libretro_host.load(std::memory_order_acquire);
+    if (host == nullptr || name == nullptr) {
+        return nullptr;
+    }
+    auto* hardware = host->platform_.hardware_video();
+    return hardware == nullptr
+               ? nullptr
+               : reinterpret_cast<retro_proc_address_t>(
+                     hardware->GetProcAddress(name));
+}
+
 void LibretroHost::LogCallback(enum retro_log_level level, const char* format,
                                ...) noexcept {
     LibretroHost* host = g_active_libretro_host.load(std::memory_order_acquire);
     if (host == nullptr || format == nullptr) {
+        return;
+    }
+    if (static_cast<int>(level) <
+        static_cast<int>(host->options_.minimum_log_level)) {
         return;
     }
     try {
@@ -642,6 +737,12 @@ bool LibretroHost::Environment(unsigned command, void* data) {
             return false;
         }
         geometry_ = geometry;
+        if (hardware_requested_ && hardware_context_created_) {
+            if (auto* hardware = platform_.hardware_video()) {
+                hardware->ResizeFramebuffer(geometry.max_width,
+                                            geometry.max_height);
+            }
+        }
         return true;
     }
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
@@ -651,6 +752,34 @@ bool LibretroHost::Environment(unsigned command, void* data) {
         ConfigureAv(*static_cast<const retro_system_av_info*>(data));
         return true;
     }
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        auto* request = static_cast<retro_hw_render_callback*>(data);
+        if (request == nullptr || platform_.hardware_video() == nullptr ||
+            (request->context_type != RETRO_HW_CONTEXT_OPENGL_CORE &&
+             request->context_type != RETRO_HW_CONTEXT_OPENGL) ||
+            request->version_major > 4U ||
+            (request->version_major == 4U && request->version_minor > 3U)) {
+            RecordUnsupported(command);
+            return false;
+        }
+        hardware_render_ = *request;
+        hardware_render_.get_current_framebuffer =
+            &LibretroHost::HardwareFramebufferCallback;
+        hardware_render_.get_proc_address =
+            &LibretroHost::HardwareProcAddressCallback;
+        *request = hardware_render_;
+        hardware_requested_ = true;
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT:
+        return hardware_requested_;
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+        if (data == nullptr || platform_.hardware_video() == nullptr) {
+            return false;
+        }
+        *static_cast<retro_hw_context_type*>(data) =
+            RETRO_HW_CONTEXT_OPENGL_CORE;
+        return true;
     case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
         return data != nullptr;
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
@@ -685,6 +814,26 @@ bool LibretroHost::StoreLegacyVariables(const retro_variable* variables) {
     }
     for (const auto* variable = variables; variable->key != nullptr; ++variable) {
         const auto default_value = LegacyDefault(variable->value);
+        CoreOptionInfo info;
+        if (variable->value != nullptr) {
+            const std::string raw = variable->value;
+            const auto semicolon = raw.find(';');
+            if (semicolon != std::string::npos) {
+                const auto choices = raw.substr(semicolon + 1U);
+                std::size_t begin = 0;
+                while (begin <= choices.size()) {
+                    const auto end = choices.find('|', begin);
+                    info.values.insert(Trim(choices.substr(
+                        begin, end == std::string::npos ? std::string::npos
+                                                        : end - begin)));
+                    if (end == std::string::npos) {
+                        break;
+                    }
+                    begin = end + 1U;
+                }
+            }
+        }
+        registered_options_[variable->key] = std::move(info);
         if (!default_value.empty()) {
             session_options_.emplace(variable->key, default_value);
         }
@@ -701,6 +850,15 @@ bool LibretroHost::StoreCoreOptions(
         const std::string first = FirstValue(*option);
         const std::string value =
             option->default_value == nullptr ? first : option->default_value;
+        CoreOptionInfo info;
+        for (std::size_t index = 0; index < RETRO_NUM_CORE_OPTION_VALUES_MAX;
+             ++index) {
+            if (option->values[index].value == nullptr) {
+                break;
+            }
+            info.values.emplace(option->values[index].value);
+        }
+        registered_options_[option->key] = std::move(info);
         if (!value.empty()) {
             session_options_.emplace(option->key, value);
         }
@@ -717,8 +875,37 @@ bool LibretroHost::StoreCoreOptionsV2(const retro_core_options_v2* options) {
         const std::string first = FirstValue(*option);
         const std::string value =
             option->default_value == nullptr ? first : option->default_value;
+        CoreOptionInfo info;
+        for (std::size_t index = 0; index < RETRO_NUM_CORE_OPTION_VALUES_MAX;
+             ++index) {
+            if (option->values[index].value == nullptr) {
+                break;
+            }
+            info.values.emplace(option->values[index].value);
+        }
+        registered_options_[option->key] = std::move(info);
         if (!value.empty()) {
             session_options_.emplace(option->key, value);
+        }
+    }
+    return true;
+}
+
+bool LibretroHost::ValidateConfiguredOptions() {
+    if (!options_.validate_options) {
+        return true;
+    }
+    for (const auto& [key, value] : configured_options_) {
+        const auto definition = registered_options_.find(key);
+        if (definition == registered_options_.end()) {
+            SetError("core did not register option: " + key);
+            return false;
+        }
+        if (!definition->second.values.empty() &&
+            definition->second.values.find(value) ==
+                definition->second.values.end()) {
+            SetError("invalid value for core option " + key + ": " + value);
+            return false;
         }
     }
     return true;
@@ -735,11 +922,20 @@ void LibretroHost::ConfigureAv(const retro_system_av_info& av_info) {
     }
     av_info_ = av_info;
     geometry_ = av_info.geometry;
+    if (hardware_requested_ && hardware_context_created_ &&
+        platform_.hardware_video() != nullptr) {
+        platform_.hardware_video()->ResizeFramebuffer(
+            av_info.geometry.max_width, av_info.geometry.max_height);
+    }
     platform_.ConfigureAv(av_info.timing.sample_rate, av_info.timing.fps);
 }
 
 void LibretroHost::VideoRefresh(const void* data, unsigned width,
                                 unsigned height, std::size_t pitch) {
+    if (hardware_requested_) {
+        HandleHardwareFrame(data, width, height);
+        return;
+    }
     if (data == nullptr) {
         if (!last_frame_.has_value() || width != last_frame_->width ||
             height != last_frame_->height) {
@@ -759,6 +955,58 @@ void LibretroHost::VideoRefresh(const void* data, unsigned width,
     touch_cursor_.ClampToFrame(width, height);
     platform_.PresentFrame(last_frame_->pixels.data(), width, height);
     ++frame_count_;
+}
+
+void LibretroHost::HandleHardwareFrame(const void* data, unsigned width,
+                                       unsigned height) {
+    auto* hardware = platform_.hardware_video();
+    if (hardware == nullptr) {
+        throw std::runtime_error("hardware frame without hardware video");
+    }
+    if (data == nullptr) {
+        hardware->PresentHardwareFrame(hardware_width_, hardware_height_, true,
+                                       false);
+        ++duplicate_frame_count_;
+        ++frame_count_;
+        platform_.HardwareFramePresented(hardware_width_, hardware_height_,
+                                         true, false);
+        return;
+    }
+    if (data != RETRO_HW_FRAME_BUFFER_VALID || width == 0 || height == 0) {
+        throw std::runtime_error("invalid hardware frame marker");
+    }
+    hardware_width_ = width;
+    hardware_height_ = height;
+    const std::uint64_t next_frame = frame_count_ + 1U;
+    const bool readback =
+        options_.hardware_readback_requested
+            ? options_.hardware_readback_requested(next_frame)
+            : next_frame % 60U == 0U;
+    hardware->PresentHardwareFrame(width, height, false, readback);
+    ++frame_count_;
+    platform_.HardwareFramePresented(width, height, false, readback);
+    if (readback) {
+        std::vector<std::uint8_t> rgba;
+        std::uint32_t readback_width = 0;
+        std::uint32_t readback_height = 0;
+        if (hardware->LastReadback(rgba, readback_width, readback_height)) {
+            RgbaFrame frame;
+            frame.width = readback_width;
+            frame.height = readback_height;
+            frame.pixels = std::move(rgba);
+            last_frame_ = std::move(frame);
+            touch_cursor_.ClampToFrame(readback_width, readback_height);
+            platform_.HardwareFrameReadback(
+                last_frame_->pixels.data(), readback_width, readback_height,
+                frame_count_);
+        }
+    } else {
+        RgbaFrame frame;
+        frame.width = width;
+        frame.height = height;
+        last_frame_ = std::move(frame);
+        touch_cursor_.ClampToFrame(width, height);
+    }
 }
 
 void LibretroHost::AudioSample(std::int16_t left, std::int16_t right) {
@@ -853,8 +1101,13 @@ void LibretroHost::InputPoll() {
     pad_ = platform_.ReadPad();
     const std::uint32_t width = last_frame_.has_value() ? last_frame_->width : 0;
     const std::uint32_t height = last_frame_.has_value() ? last_frame_->height : 0;
-    touch_cursor_.Update(pad_.right_x, pad_.right_y,
-                         touch_mapping_.movement_per_poll, width, height);
+    if (pad_.pointer_valid) {
+        touch_cursor_.ClampToFrame(width, height);
+        touch_cursor_.SetNormalizedPosition(pad_.pointer_x, pad_.pointer_y);
+    } else {
+        touch_cursor_.Update(pad_.right_x, pad_.right_y,
+                             touch_mapping_.movement_per_poll, width, height);
+    }
 }
 
 std::int16_t LibretroHost::InputState(unsigned port, unsigned device,

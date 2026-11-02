@@ -1,0 +1,48 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6f489f1..066c62a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -12,5 +12,6 @@ check_function_exists("getnameinfo" HAS_GETNAMEINFO)
+ check_function_exists("gethostbyname_r" HAS_GETHOSTBYNAME_R)
+ check_function_exists("gethostbyaddr_r" HAS_GETHOSTBYADDR_R)
++check_function_exists("gethostbyaddr" HAS_GETHOSTBYADDR)
+ check_function_exists("inet_pton" HAS_INET_PTON)
+ check_function_exists("inet_ntop" HAS_INET_NTOP)
+ check_struct_has_member("struct msghdr" "msg_flags" "sys/types.h;sys/socket.h" HAS_MSGHDR_FLAGS)
+@@ -41,6 +42,9 @@ endif()
+ if(HAS_GETHOSTBYADDR_R)
+     add_definitions(-DHAS_GETHOSTBYADDR_R=1)
+ endif()
++if(HAS_GETHOSTBYADDR)
++    add_definitions(-DHAS_GETHOSTBYADDR=1)
++endif()
+ if(HAS_INET_PTON)
+     add_definitions(-DHAS_INET_PTON=1)
+ endif()
+diff --git a/unix.c b/unix.c
+index 5a55877..2865374 100644
+--- a/unix.c
++++ b/unix.c
+@@ -6,7 +6,9 @@
+ 
+ #include <sys/types.h>
+ #include <sys/socket.h>
++#ifndef HAS_FCNTL
+ #include <sys/ioctl.h>
++#endif
+ #include <sys/time.h>
+ #include <netinet/tcp.h>
+ #include <netdb.h>
+@@ -225,10 +227,12 @@ enet_address_get_host (const ENetAddress * address, char * name, size_t nameLeng
+ #else
+     hostEntry = gethostbyaddr_r ((char *) & in, sizeof (struct in_addr), AF_INET, & hostData, buffer, sizeof (buffer), & errnum);
+ #endif
+ #else
++#ifdef HAS_GETHOSTBYADDR
+     in.s_addr = address -> host;
+ 
+     hostEntry = gethostbyaddr ((char *) & in, sizeof (struct in_addr), AF_INET);
++#endif
+ #endif
+ 
+     if (hostEntry != NULL)

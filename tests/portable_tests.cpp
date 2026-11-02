@@ -1,5 +1,6 @@
 #include "common/audio_ring.h"
 #include "common/endian.h"
+#include "common/frame_input_script.h"
 #include "common/guest_memory.h"
 #include "common/ini.h"
 #include "common/input_mapping.h"
@@ -121,6 +122,45 @@ void TestIni() {
     CHECK(!ini.Parse("[broken\nkey=value\n", error));
     CHECK(!error.empty());
     CHECK(!ini.Parse("missing separator\n", error));
+}
+
+void TestFrameInputScript() {
+    azahar360::FrameInputScript script;
+    std::string error;
+    CHECK(script.Parse(
+        "# held setup input\n"
+        "hold a,start 0 5\n"
+        "axis left 0.5 -1 2 3\n"
+        "capture welcome 4\n"
+        "stop 10\n",
+        error));
+    CHECK(error.empty());
+
+    azahar360::PadState pad;
+    script.Apply(pad, 0);
+    CHECK(pad.a && pad.start);
+    CHECK(!pad.b);
+    pad = {};
+    script.Apply(pad, 2);
+    CHECK(pad.left_x == 0.5F && pad.left_y == -1.0F);
+    CHECK(pad.a);
+    CHECK(script.CaptureLabel(4) == std::optional<std::string>("welcome"));
+    CHECK(!script.CaptureLabel(5).has_value());
+    CHECK(!script.ShouldStop(9));
+    CHECK(script.ShouldStop(10));
+    CHECK(script.AppliedChanges(0).size() == 1);
+    CHECK(script.AppliedChanges(5).size() == 2);
+
+    CHECK(!script.Parse("hold nope 0 5\n", error));
+    CHECK(error.find("line 1") != std::string::npos);
+    CHECK(!script.Parse("axis right 0 -1 0 5\n", error));
+    CHECK(error.find("line 1") != std::string::npos);
+    CHECK(!script.Parse("axis left 1.1 0 0 5\n", error));
+    CHECK(!script.Parse("capture label -1\n", error));
+    CHECK(!script.Parse("stop 1\nstop 2\n", error));
+    CHECK(!script.Parse(
+        "stop 18446744073709551615\nhold a 18446744073709551615 2\n",
+        error));
 }
 
 void TestPaths() {
@@ -369,6 +409,7 @@ azahar360::tests::TestSuiteResult azahar360::tests::RunPortableTests(
     TestEndianAndGuestMemory();
     TestAudioRing();
     TestIni();
+    TestFrameInputScript();
     TestPaths();
     TestVideoConversion();
     TestLayoutAndInput();

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <ostream>
 #include <stdexcept>
@@ -184,6 +185,163 @@ public:
 private:
     bool allow_audio_ = false;
     std::vector<std::int16_t> accepted_samples_;
+};
+
+class RecordingHardwareVideo final : public azahar360::platform::HardwareVideo {
+public:
+    std::function<void(const std::string&)> record;
+    std::function<void()> on_destroy;
+    bool create_succeeds = true;
+    azahar360::platform::HardwareContextRequest context_request;
+    unsigned create_count = 0;
+    unsigned resize_count = 0;
+    unsigned present_count = 0;
+    unsigned readback_present_count = 0;
+    unsigned duplicate_present_count = 0;
+    unsigned destroy_count = 0;
+    std::uint32_t last_width = 0;
+    std::uint32_t last_height = 0;
+
+    bool CreateContext(
+        const azahar360::platform::HardwareContextRequest& request,
+        std::string& error) override {
+        ++create_count;
+        context_request = request;
+        Record("create");
+        if (!create_succeeds) {
+            error = "injected context creation failure";
+        }
+        return create_succeeds;
+    }
+
+    void ResizeFramebuffer(std::uint32_t, std::uint32_t) override {
+        ++resize_count;
+        Record("resize");
+    }
+
+    std::uintptr_t CurrentFramebuffer() noexcept override { return 119; }
+
+    void* GetProcAddress(const char* name) noexcept override {
+        if (name != nullptr &&
+            std::string(name) == "glSyntheticProcedure") {
+            return &procedure_marker_;
+        }
+        return nullptr;
+    }
+
+    void PresentHardwareFrame(std::uint32_t width, std::uint32_t height,
+                              bool duplicate, bool readback) override {
+        ++present_count;
+        if (duplicate) {
+            ++duplicate_present_count;
+        }
+        if (readback) {
+            ++readback_present_count;
+        }
+        last_width = width == 0 ? last_width : width;
+        last_height = height == 0 ? last_height : height;
+        Record(duplicate ? "present-duplicate" : "present-valid");
+    }
+
+    bool LastReadback(std::vector<std::uint8_t>& rgba, std::uint32_t& width,
+                      std::uint32_t& height) const override {
+        if (last_width == 0 || last_height == 0) {
+            return false;
+        }
+        width = last_width;
+        height = last_height;
+        rgba.assign(static_cast<std::size_t>(width) * height * 4U, 0x7FU);
+        return true;
+    }
+
+    void DestroyContext() noexcept override {
+        ++destroy_count;
+        Record("destroy");
+        if (on_destroy) {
+            on_destroy();
+        }
+    }
+
+private:
+    static int procedure_marker_;
+
+    void Record(const char* event) {
+        if (record) {
+            record(event);
+        }
+    }
+};
+
+int RecordingHardwareVideo::procedure_marker_ = 1;
+
+class RecordingHardwarePlatform final : public ForwardingPlatform {
+public:
+    explicit RecordingHardwarePlatform(
+        azahar360::platform::HostPlatformOptions options)
+        : ForwardingPlatform(std::move(options)) {
+        hardware_.record = [this](const std::string& event) {
+            events_.push_back(event);
+        };
+        hardware_.on_destroy = [this] {
+            destroy_snapshot_ = azahar360::GetTestCoreSnapshot();
+        };
+    }
+
+    azahar360::platform::HardwareVideo* hardware_video() noexcept override {
+        return &hardware_;
+    }
+
+    void HardwareFramePresented(std::uint32_t width, std::uint32_t height,
+                                bool duplicate, bool readback) override {
+        ++hardware_frame_count_;
+        hardware_width_ = width;
+        hardware_height_ = height;
+        events_.push_back(duplicate ? "frame-duplicate" : "frame-valid");
+        if (readback) {
+            ++hardware_readback_request_count_;
+        }
+    }
+
+    void HardwareFrameReadback(const std::uint8_t* rgba,
+                               std::uint32_t width,
+                               std::uint32_t height,
+                               std::uint64_t frame) override {
+        ++hardware_readback_count_;
+        last_readback_frame_ = frame;
+        last_readback_valid_ =
+            rgba != nullptr && width == 8 && height == 4;
+    }
+
+    RecordingHardwareVideo& hardware() noexcept { return hardware_; }
+    const std::vector<std::string>& events() const noexcept { return events_; }
+    const azahar360::TestCoreSnapshot& destroy_snapshot() const noexcept {
+        return destroy_snapshot_;
+    }
+    std::uint64_t hardware_frame_count() const noexcept {
+        return hardware_frame_count_;
+    }
+    unsigned hardware_readback_count() const noexcept {
+        return hardware_readback_count_;
+    }
+    unsigned hardware_readback_request_count() const noexcept {
+        return hardware_readback_request_count_;
+    }
+    std::uint64_t last_readback_frame() const noexcept {
+        return last_readback_frame_;
+    }
+    bool last_readback_valid() const noexcept { return last_readback_valid_; }
+
+private:
+    RecordingHardwareVideo hardware_;
+    std::vector<std::string> events_;
+    azahar360::TestCoreSnapshot destroy_snapshot_;
+    std::uint64_t hardware_frame_count_ = 0;
+    std::uint32_t hardware_width_ = 0;
+    std::uint32_t hardware_height_ = 0;
+    unsigned hardware_readback_request_count_ = 0;
+    unsigned hardware_readback_count_ = 0;
+    std::uint64_t last_readback_frame_ = 0;
+    bool last_readback_valid_ = false;
 };
 
 void LoadSyntheticContent(azahar360::platform::Platform& platform,
@@ -511,6 +669,127 @@ azahar360::tests::TestSuiteResult azahar360::tests::RunIntegrationTests(
                   std::string::npos);
         }
         CHECK(ReadLe32(wav_path, 24) == 32728);
+    }
+
+    {
+        azahar360::ResetTestCore();
+        azahar360::platform::HostPlatformOptions platform_options;
+        platform_options.root_directory = (root / "hw-unavailable").string();
+        azahar360::platform::HostPlatform platform(platform_options);
+        auto options = Options(platform_options.root_directory);
+        options.options["test_hw_context"] = "open_gl_core";
+        const auto content_path =
+            (root / "hw-unavailable" / "content.bin").string();
+        LoadSyntheticContent(platform, content_path);
+        azahar360::LibretroHost host(platform, std::move(options));
+        CHECK(host.Initialize(*azahar360::GetTestCoreInterface()));
+        CHECK(!host.LoadGame(content_path));
+        const auto snapshot = azahar360::GetTestCoreSnapshot();
+        CHECK(snapshot.hw_render_request_count == 1);
+        CHECK(!snapshot.hw_render_accepted);
+        CHECK(snapshot.context_reset_count == 0);
+        CHECK(snapshot.context_destroy_count == 0);
+    }
+
+    for (const std::string context_name : {"vulkan", "open_gl_es"}) {
+        azahar360::ResetTestCore();
+        azahar360::platform::HostPlatformOptions platform_options;
+        platform_options.root_directory =
+            (root / ("hw-reject-" + context_name)).string();
+        RecordingHardwarePlatform platform(platform_options);
+        auto options = Options(platform_options.root_directory);
+        options.options["test_hw_context"] = context_name;
+        const auto content_path =
+            (root / ("hw-reject-" + context_name) / "content.bin").string();
+        LoadSyntheticContent(platform, content_path);
+        azahar360::LibretroHost host(platform, std::move(options));
+        CHECK(host.Initialize(*azahar360::GetTestCoreInterface()));
+        CHECK(!host.LoadGame(content_path));
+        const auto snapshot = azahar360::GetTestCoreSnapshot();
+        CHECK(snapshot.hw_render_request_count == 1);
+        CHECK(!snapshot.hw_render_accepted);
+        CHECK(platform.hardware().create_count == 0);
+        CHECK(snapshot.context_reset_count == 0);
+        CHECK(snapshot.context_destroy_count == 0);
+    }
+
+    {
+        azahar360::ResetTestCore();
+        azahar360::platform::HostPlatformOptions platform_options;
+        platform_options.root_directory = (root / "hw-lifecycle").string();
+        RecordingHardwarePlatform platform(platform_options);
+        auto options = Options(platform_options.root_directory);
+        options.options["test_hw_context"] = "open_gl_core";
+        options.options["test_hw_null_duplicate"] = "1";
+        options.hardware_readback_requested = [](std::uint64_t frame) {
+            return frame == 1;
+        };
+        const auto content_path =
+            (root / "hw-lifecycle" / "content.bin").string();
+        LoadSyntheticContent(platform, content_path);
+        azahar360::LibretroHost host(platform, std::move(options));
+        CHECK(host.Initialize(*azahar360::GetTestCoreInterface()));
+        CHECK(host.LoadGame(content_path));
+        auto snapshot = azahar360::GetTestCoreSnapshot();
+        CHECK(snapshot.hw_render_accepted);
+        CHECK(snapshot.hw_callbacks_filled);
+        CHECK(snapshot.hw_framebuffer_callback_ok);
+        CHECK(snapshot.hw_proc_address_callback_ok);
+        CHECK(snapshot.context_reset_count == 1);
+        CHECK(platform.hardware().create_count == 1);
+        CHECK(platform.hardware().resize_count >= 1);
+        CHECK(platform.hardware().context_request.major == 4);
+        CHECK(platform.hardware().context_request.minor == 3);
+        CHECK(platform.hardware().context_request.bottom_left_origin);
+
+        CHECK(host.RunFrame());
+        CHECK(host.frame_count() == 2);
+        CHECK(host.duplicate_frame_count() == 1);
+        CHECK(platform.hardware_frame_count() == 2);
+        CHECK(platform.hardware_readback_request_count() == 1);
+        CHECK(platform.hardware_readback_count() == 1);
+        CHECK(platform.last_readback_frame() == 1);
+        CHECK(platform.last_readback_valid());
+        CHECK(platform.hardware().present_count == 2);
+        CHECK(platform.hardware().duplicate_present_count == 1);
+        CHECK(platform.hardware().readback_present_count == 1);
+        CHECK(platform.frame_count() == 0);
+
+        host.UnloadGame();
+        snapshot = azahar360::GetTestCoreSnapshot();
+        CHECK(!host.loaded());
+        CHECK(snapshot.context_destroy_count == 1);
+        CHECK(snapshot.unload_count == 1);
+        CHECK(platform.hardware().destroy_count == 0);
+        host.Shutdown();
+        snapshot = azahar360::GetTestCoreSnapshot();
+        CHECK(snapshot.context_destroy_count == 1);
+        CHECK(snapshot.unload_count == 1);
+        CHECK(snapshot.deinit_count == 1);
+        CHECK(platform.hardware().destroy_count == 1);
+        CHECK(platform.destroy_snapshot().context_destroy_count == 1);
+        CHECK(platform.destroy_snapshot().unload_count == 1);
+        CHECK(platform.destroy_snapshot().deinit_count == 1);
+    }
+
+    {
+        azahar360::ResetTestCore();
+        azahar360::platform::HostPlatformOptions platform_options;
+        platform_options.root_directory = (root / "hw-load-failure").string();
+        RecordingHardwarePlatform platform(platform_options);
+        auto options = Options(platform_options.root_directory);
+        options.options["test_hw_context"] = "open_gl_core";
+        options.options["test_load_failure"] = "1";
+        const auto content_path =
+            (root / "hw-load-failure" / "content.bin").string();
+        LoadSyntheticContent(platform, content_path);
+        azahar360::LibretroHost host(platform, std::move(options));
+        CHECK(host.Initialize(*azahar360::GetTestCoreInterface()));
+        CHECK(!host.LoadGame(content_path));
+        const auto snapshot = azahar360::GetTestCoreSnapshot();
+        CHECK(platform.hardware().create_count == 0);
+        CHECK(snapshot.context_reset_count == 0);
+        CHECK(snapshot.context_destroy_count == 0);
     }
 
     {

@@ -1,0 +1,30 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e99de6a..a460db8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -369,6 +369,9 @@ endif()
+ if (NOT DEFINED ARCHITECTURE)
+     set(ARCHITECTURE "GENERIC")
+ endif()
++if (ARCHITECTURE STREQUAL "GENERIC")
++    add_definitions(-DCITRA_FORCE_GENERIC_ARCH)
++endif()
+ message(STATUS "Target architecture: ${ARCHITECTURE}")
+ 
+ 
+diff --git a/src/common/arch.h b/src/common/arch.h
+index 21bc789..034c022 100644
+--- a/src/common/arch.h
++++ b/src/common/arch.h
+@@ -8,6 +8,11 @@
+ 
+ #define CITRA_ARCH(NAME) (CITRA_ARCH_##NAME)
+ 
++#if defined(CITRA_FORCE_GENERIC_ARCH)
++#define CITRA_ARCH_x86_64 0
++#define CITRA_ARCH_arm64 0
++#else
+ #define CITRA_ARCH_x86_64 BOOST_ARCH_X86_64
+ #define CITRA_ARCH_arm64                                                                           \
+     (BOOST_ARCH_ARM >= BOOST_VERSION_NUMBER(8, 0, 0) && BOOST_ARCH_WORD_BITS == 64)
++#endif

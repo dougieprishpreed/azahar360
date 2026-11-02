@@ -98,10 +98,72 @@ rates through the platform interface.
 ## Target Boundary
 
 The Xbox 360 diagnostic uses verified xSDK logging, controller, and
-monotonic-time APIs. It also links `azahar360_common`, `azahar360_host`, the
-synthetic core, and the callable portable test library. The title logs
-portable and integration PASS/FAIL counts plus the synthetic frame hash.
-Hardware execution remains pending.
+monotonic-time APIs. It links the synthetic core and portable test library and
+remains available when `AZAHAR360_WITH_AZAHAR=OFF`.
+
+The game-capable target replaces that diagnostic composition with the shared
+libretro host and pinned Azahar adapter. `src/platform/xbox360` owns the xSDK
+logging, file, pad, GPU, texture, shader, fence, and presentation calls; no
+Win32 or xSDK type enters the shared frontend headers. The shared platform
+contract remains RGBA8 plus `PadState`.
+
+The console configuration uses GENERIC/Dyncom, software rendering, Old 3DS,
+interpreted shaders, and two software rasterizer workers. A software RGBA8
+frame is converted to `0xAARRGGBB`, uploaded into a padded 512x512
+`A8R8G8B8` texture, drawn as a textured quad, and resolved into the GPU address
+returned by `xsdk_present_begin`. The texture is not overwritten until the
+previous GPU fence is complete.
+
+The `AZAHAR360_OFFLINE_NETWORK` profile is forced on only by the xSDK toolchain.
+It removes LibreSSL/OpenSSL and HTTP transport while retaining real HTTP:C
+service registration with a truthful failure state. NUS uses its existing
+failure result and Cemuhook UDP is compiled out. Real IPv4 SOC/enet code stays
+subject to actual socket capability. This profile is labelled console behavior,
+not a generic network fallback.
 
 Known target risks remain Azahar's C++20 dependency graph, its unconditional
-256 MiB FCRAM allocation, and the 32-bit big-endian PowerPC ABI.
+256 MiB FCRAM allocation, the 32-bit big-endian PowerPC ABI, xSDK memory
+headroom, and the absence of a PICA hardware renderer.
+
+## Windows Integration
+
+`AZAHAR360_WITH_AZAHAR` adds the pinned Azahar project as a nested CMake build,
+then creates a static libretro overlay from `citra_libretro.cpp` and the
+`citra_libretro_common` object set. The upstream shared target is not a
+prerequisite. Reviewed patches correct nested project roots, force generic C++
+architecture paths, preserve on-disk little-endian fields, and bound the
+software renderer's worker count.
+
+The adapter is the only project code that calls Azahar internals. It installs
+CIAs through `Service::AM`, returns the installed `.app` path, verifies the
+running CPU with `dynamic_cast<Core::ARM_DynCom*>`, verifies the software
+renderer, and reports `PerfStats`.
+
+The shared libretro host continues to emit portable RGBA8 frames and
+`PadState`. Win32 window creation, letterboxed GDI presentation, PSAPI memory
+counters, XInput, mouse touch, WAV output, and frame capture remain isolated
+under `src/platform/windows`. This RGBA contract can feed a future
+Vulkan4Xenon staged texture upload, but the current build compiles Azahar with
+`ENABLE_VULKAN=OFF`. Full Azahar hardware Vulkan remains a separate adaptation:
+the pinned V4X layer lacks compute, texel buffers, and shader operations used by
+Azahar's renderer.
+
+The mandatory Windows launcher creates tasks suspended and assigns the whole
+process tree to a Job Object before resume. Its default policy queries processor
+topology, selects two logical CPUs on distinct physical cores, and applies a
+verified job affinity limit with kill-on-close and BelowNormal priority. The
+emulator wrapper defaults to one software worker under that two-core budget.
+The prior hard 20% CPU-rate limit remains a bounded fallback.
+
+Physical keyboard input is restricted to a foreground emulator window.
+Headless runs have no physical input, and XInput is opt-in outside headless
+mode. A portable frame-keyed script supplies held buttons/axes and capture
+events for repeatable navigation. The application paces presented frames to
+the core's reported rate by default and exposes unthrottled measurement mode.
+
+Opt-in profiling separates vertex loader/shader time from software
+`ProcessTriangle` time including worker waits, publishes counters once per
+draw/task, and records process CPU and memory checkpoints. The default
+small-triangle/banded raster schedule preserves frame hashes in the measured
+180-frame corpus. An opt-in V1 census records unique fragment and vertex
+configuration hashes plus GLSL bodies under ignored build output.

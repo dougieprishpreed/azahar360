@@ -1,0 +1,399 @@
+diff --git a/src/core/file_sys/archive_backend.h b/src/core/file_sys/archive_backend.h
+index e4cc39e..271e777 100644
+--- a/src/core/file_sys/archive_backend.h
++++ b/src/core/file_sys/archive_backend.h
+@@ -32,9 +32,9 @@ enum class LowPathType : u32 {
+ 
+ union Mode {
+     u32 hex = 0;
+-    BitField<0, 1, u32> read_flag;
+-    BitField<1, 1, u32> write_flag;
+-    BitField<2, 1, u32> create_flag;
++    BitField<0, 1, u32, KeepTag> read_flag;
++    BitField<1, 1, u32, KeepTag> write_flag;
++    BitField<2, 1, u32, KeepTag> create_flag;
+ 
+     bool operator==(const Mode& other) const {
+         return hex == other.hex;
+@@ -48,6 +48,7 @@ union Mode {
+         return Mode{.hex = 1};
+     }
+ };
++static_assert(sizeof(Mode) == sizeof(u32), "FileSys::Mode must remain one word");
+ 
+ class Path {
+ public:
+diff --git a/src/core/hle/service/apt/applet_manager.h b/src/core/hle/service/apt/applet_manager.h
+index 4d3c163..fccf969 100644
+--- a/src/core/hle/service/apt/applet_manager.h
++++ b/src/core/hle/service/apt/applet_manager.h
+@@ -156,13 +156,15 @@ enum class AppletPos : u32 {
+ union AppletAttributes {
+     u32 raw;
+ 
+-    BitField<0, 3, AppletPos> applet_pos;
+-    BitField<28, 1, u32> no_exit_on_system_applet;
+-    BitField<29, 1, u32> is_home_menu;
++    BitField<0, 3, AppletPos, KeepTag> applet_pos;
++    BitField<28, 1, u32, KeepTag> no_exit_on_system_applet;
++    BitField<29, 1, u32, KeepTag> is_home_menu;
+ 
+     AppletAttributes() : raw(0) {}
+     AppletAttributes(u32 attributes) : raw(attributes) {}
+ };
++static_assert(sizeof(AppletAttributes) == sizeof(u32),
++              "APT AppletAttributes must remain one word");
+ 
+ enum class ApplicationJumpFlags : u8 {
+     UseInputParameters = 0,
+diff --git a/src/core/hle/service/cecd/cecd.h b/src/core/hle/service/cecd/cecd.h
+index 73eb97c..0a6a136 100644
+--- a/src/core/hle/service/cecd/cecd.h
++++ b/src/core/hle/service/cecd/cecd.h
+@@ -219,13 +219,15 @@ public:
+ 
+     union CecOpenMode {
+         u32 raw;
+-        BitField<0, 1, u32> unknown; // 1 delete?
+-        BitField<1, 1, u32> read;    // 2
+-        BitField<2, 1, u32> write;   // 4
+-        BitField<3, 1, u32> create;  // 8
+-        BitField<4, 1, u32> check;   // 16 maybe validate sig?
+-        BitField<30, 1, u32> unk_flag;
++        BitField<0, 1, u32, KeepTag> unknown; // 1 delete?
++        BitField<1, 1, u32, KeepTag> read;    // 2
++        BitField<2, 1, u32, KeepTag> write;   // 4
++        BitField<3, 1, u32, KeepTag> create;  // 8
++        BitField<4, 1, u32, KeepTag> check;   // 16 maybe validate sig?
++        BitField<30, 1, u32, KeepTag> unk_flag;
+     };
++    static_assert(sizeof(CecOpenMode) == sizeof(u32),
++                  "CecOpenMode must remain one word");
+ 
+     enum class CecTest : u32 {
+         CEC_TEST_000 = 0,
+diff --git a/src/core/hle/service/csnd/csnd_snd.cpp b/src/core/hle/service/csnd/csnd_snd.cpp
+index e7b1f99..bfbef70 100644
+--- a/src/core/hle/service/csnd/csnd_snd.cpp
++++ b/src/core/hle/service/csnd/csnd_snd.cpp
+@@ -99,13 +99,15 @@ constexpr u32 CaptureStateSize = 8;
+ /// First parameter of command 0xE (ConfigureChannel).
+ union ConfigureChannelFlags {
+     u32 raw;
+-    BitField<0, 5, u32> channel;
+-    BitField<6, 1, u32> linear_interpolation;
+-    BitField<10, 2, Hw::LoopMode> loop_mode;
+-    BitField<12, 2, Hw::Format> format;
+-    BitField<14, 1, u32> play;
+-    BitField<16, 16, u32> timer;
++    BitField<0, 5, u32, KeepTag> channel;
++    BitField<6, 1, u32, KeepTag> linear_interpolation;
++    BitField<10, 2, Hw::LoopMode, KeepTag> loop_mode;
++    BitField<12, 2, Hw::Format, KeepTag> format;
++    BitField<14, 1, u32, KeepTag> play;
++    BitField<16, 16, u32, KeepTag> timer;
+ };
++static_assert(sizeof(ConfigureChannelFlags) == sizeof(u32),
++              "ConfigureChannelFlags must remain one word");
+ 
+ } // namespace
+ 
+diff --git a/src/core/hle/service/gsp/gsp_command.h b/src/core/hle/service/gsp/gsp_command.h
+index c0af96f..8035016 100644
+--- a/src/core/hle/service/gsp/gsp_command.h
++++ b/src/core/hle/service/gsp/gsp_command.h
+@@ -19,55 +19,66 @@ enum class CommandId : u32 {
+ };
+ 
+ struct DmaCommand {
+-    u32 source_address;
+-    u32 dest_address;
+-    u32 size;
++    u32_le source_address;
++    u32_le dest_address;
++    u32_le size;
+ };
++static_assert(sizeof(DmaCommand) == 0x0C, "DmaCommand has incorrect size");
+ 
+ struct SubmitCmdListCommand {
+-    u32 address;
+-    u32 size;
+-    u32 flags;
+-    u32 unused[3];
+-    u32 do_flush;
++    u32_le address;
++    u32_le size;
++    u32_le flags;
++    u32_le unused[3];
++    u32_le do_flush;
+ };
++static_assert(sizeof(SubmitCmdListCommand) == 0x1C,
++              "SubmitCmdListCommand has incorrect size");
+ 
+ struct MemoryFillCommand {
+-    u32 start1;
+-    u32 value1;
+-    u32 end1;
++    u32_le start1;
++    u32_le value1;
++    u32_le end1;
+ 
+-    u32 start2;
+-    u32 value2;
+-    u32 end2;
++    u32_le start2;
++    u32_le value2;
++    u32_le end2;
+ 
+-    u16 control1;
+-    u16 control2;
++    u16_le control1;
++    u16_le control2;
+ };
++static_assert(sizeof(MemoryFillCommand) == 0x1C,
++              "MemoryFillCommand has incorrect size");
+ 
+ struct DisplayTransferCommand {
+-    u32 in_buffer_address;
+-    u32 out_buffer_address;
+-    u32 in_buffer_size;
+-    u32 out_buffer_size;
+-    u32 flags;
++    u32_le in_buffer_address;
++    u32_le out_buffer_address;
++    u32_le in_buffer_size;
++    u32_le out_buffer_size;
++    u32_le flags;
+ };
++static_assert(sizeof(DisplayTransferCommand) == 0x14,
++              "DisplayTransferCommand has incorrect size");
+ 
+ struct TextureCopyCommand {
+-    u32 in_buffer_address;
+-    u32 out_buffer_address;
+-    u32 size;
+-    u32 in_width_gap;
+-    u32 out_width_gap;
+-    u32 flags;
++    u32_le in_buffer_address;
++    u32_le out_buffer_address;
++    u32_le size;
++    u32_le in_width_gap;
++    u32_le out_width_gap;
++    u32_le flags;
+ };
++static_assert(sizeof(TextureCopyCommand) == 0x18,
++              "TextureCopyCommand has incorrect size");
+ 
+ struct CacheFlushCommand {
+     struct {
+-        u32 address;
+-        u32 size;
++        u32_le address;
++        u32_le size;
+     } regions[3];
+ };
++static_assert(sizeof(CacheFlushCommand) == 0x18,
++              "CacheFlushCommand has incorrect size");
+ 
+ /// GSP command
+ struct Command {
+@@ -94,7 +105,7 @@ struct CommandBuffer {
+     static constexpr u32 STATUS_STOPPED = 0x1;
+     static constexpr u32 STATUS_CMD_FAILED = 0x80;
+     union {
+-        u32 hex;
++        u32_le hex;
+ 
+         // Current command index. This index is updated by GSP module after loading the command
+         // data, right before the command is processed. When this index is updated by GSP module,
+@@ -113,7 +124,7 @@ struct CommandBuffer {
+         BitField<24, 8, u32> should_stop;
+     };
+ 
+-    u32 unk[7];
++    u32_le unk[7];
+ 
+     Command commands[0xF];
+ };
+diff --git a/src/core/hle/service/gsp/gsp_gpu.h b/src/core/hle/service/gsp/gsp_gpu.h
+index f58945c..063aaf3 100644
+--- a/src/core/hle/service/gsp/gsp_gpu.h
++++ b/src/core/hle/service/gsp/gsp_gpu.h
+@@ -36,13 +36,13 @@ namespace Service::GSP {
+ struct FrameBufferInfo {
+     static constexpr u32 PIXEL_FORMAT_MASK = 0x7;
+ 
+-    u32 active_fb; // 0 = first, 1 = second
+-    u32 address_left;
+-    u32 address_right;
+-    u32 stride;   // maps to 0x1EF00X90 ?
+-    u32 format;   // maps to 0x1EF00X70 ?
+-    u32 shown_fb; // maps to 0x1EF00X78 ?
+-    u32 unknown;
++    u32_le active_fb; // 0 = first, 1 = second
++    u32_le address_left;
++    u32_le address_right;
++    u32_le stride;   // maps to 0x1EF00X90 ?
++    u32_le format;   // maps to 0x1EF00X70 ?
++    u32_le shown_fb; // maps to 0x1EF00X78 ?
++    u32_le unknown;
+ 
+     u32 GetPixelFormat() {
+         return format & PIXEL_FORMAT_MASK;
+@@ -64,11 +64,11 @@ static_assert(sizeof(FrameBufferInfo) == 0x1c, "Struct has incorrect size");
+ struct FrameBufferUpdate {
+     u8 index;    // Index of the framebuffer info to use
+     u8 is_dirty; // Non-zero if GSP should update GPU framebuffer registers
+-    u16 pad1;
++    u16_le pad1;
+ 
+     FrameBufferInfo framebuffer_info[2];
+ 
+-    u32 pad2;
++    u32_le pad2;
+ };
+ static_assert(sizeof(FrameBufferUpdate) == 0x40, "Struct has incorrect size");
+ static_assert(offsetof(FrameBufferUpdate, framebuffer_info[1]) == 0x20,
+diff --git a/src/core/hle/service/hid/hid.h b/src/core/hle/service/hid/hid.h
+index 1317219..9d47e5d 100644
+--- a/src/core/hle/service/hid/hid.h
++++ b/src/core/hle/service/hid/hid.h
+@@ -37,7 +37,7 @@ namespace Service::HID {
+  */
+ struct PadState {
+     union {
+-        u32 hex{};
++        u32_le hex{};
+ 
+         BitField<0, 1, u32> a;
+         BitField<1, 1, u32> b;
+@@ -69,36 +69,43 @@ struct PadDataEntry {
+     PadState delta_additions;
+     PadState delta_removals;
+ 
+-    s16 circle_pad_x;
+-    s16 circle_pad_y;
++    s16_le circle_pad_x;
++    s16_le circle_pad_y;
+ };
++static_assert(sizeof(PadState) == 4, "PadState must remain one word");
++static_assert(sizeof(PadDataEntry) == 0x10, "PadDataEntry has incorrect size");
+ 
+ /**
+  * Structure of a single entry of touch state history within HID shared memory
+  */
+ struct TouchDataEntry {
+-    u16 x;                     ///< Y-coordinate of a touchpad press on the lower screen
+-    u16 y;                     ///< X-coordinate of a touchpad press on the lower screen
++    u16_le x;                  ///< Y-coordinate of a touchpad press on the lower screen
++    u16_le y;                  ///< X-coordinate of a touchpad press on the lower screen
+     BitField<0, 7, u32> valid; ///< Set to 1 when this entry contains actual X/Y data, otherwise 0
+ };
++static_assert(sizeof(TouchDataEntry) == 0x08, "TouchDataEntry has incorrect size");
+ 
+ /**
+  * Structure of a single entry of accelerometer state history within HID shared memory
+  */
+ struct AccelerometerDataEntry {
+-    s16 x;
+-    s16 y;
+-    s16 z;
++    s16_le x;
++    s16_le y;
++    s16_le z;
+ };
++static_assert(sizeof(AccelerometerDataEntry) == 0x06,
++              "AccelerometerDataEntry has incorrect size");
+ 
+ /**
+  * Structure of a single entry of gyroscope state history within HID shared memory
+  */
+ struct GyroscopeDataEntry {
+-    s16 x;
+-    s16 y;
+-    s16 z;
++    s16_le x;
++    s16_le y;
++    s16_le z;
+ };
++static_assert(sizeof(GyroscopeDataEntry) == 0x06,
++              "GyroscopeDataEntry has incorrect size");
+ 
+ /**
+  * Structure of data stored in HID shared memory
+@@ -106,18 +113,18 @@ struct GyroscopeDataEntry {
+ struct SharedMem {
+     /// Pad data, this is used for buttons and the circle pad
+     struct {
+-        s64 index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
+-        s64 index_reset_ticks_previous; ///< Previous `index_reset_ticks`
+-        u32 index;                      ///< Index of the last updated pad state entry
++        s64_le index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
++        s64_le index_reset_ticks_previous; ///< Previous `index_reset_ticks`
++        u32_le index;                      ///< Index of the last updated pad state entry
+ 
+         INSERT_PADDING_WORDS(0x1);
+ 
+-        f32 sliderstate_3d;
++        float_le sliderstate_3d;
+ 
+         PadState current_state; ///< Current state of the pad buttons
+ 
+         // TODO(bunnei): Implement `raw_circle_pad_data` field
+-        u32 raw_circle_pad_data; ///< Raw (analog) circle pad data, before being converted
++        u32_le raw_circle_pad_data; ///< Raw (analog) circle pad data, before being converted
+ 
+         INSERT_PADDING_WORDS(0x1);
+ 
+@@ -126,9 +133,9 @@ struct SharedMem {
+ 
+     /// Touchpad data, this is used for touchpad input
+     struct {
+-        s64 index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
+-        s64 index_reset_ticks_previous; ///< Previous `index_reset_ticks`
+-        u32 index;                      ///< Index of the last updated touch entry
++        s64_le index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
++        s64_le index_reset_ticks_previous; ///< Previous `index_reset_ticks`
++        u32_le index;                      ///< Index of the last updated touch entry
+ 
+         INSERT_PADDING_WORDS(0x1);
+ 
+@@ -140,9 +147,9 @@ struct SharedMem {
+ 
+     /// Accelerometer data
+     struct {
+-        s64 index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
+-        s64 index_reset_ticks_previous; ///< Previous `index_reset_ticks`
+-        u32 index;                      ///< Index of the last updated accelerometer entry
++        s64_le index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
++        s64_le index_reset_ticks_previous; ///< Previous `index_reset_ticks`
++        u32_le index;                      ///< Index of the last updated accelerometer entry
+ 
+         INSERT_PADDING_WORDS(0x1);
+ 
+@@ -154,9 +161,9 @@ struct SharedMem {
+ 
+     /// Gyroscope data
+     struct {
+-        s64 index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
+-        s64 index_reset_ticks_previous; ///< Previous `index_reset_ticks`
+-        u32 index;                      ///< Index of the last updated accelerometer entry
++        s64_le index_reset_ticks; ///< CPU tick count for when HID module updated entry index 0
++        s64_le index_reset_ticks_previous; ///< Previous `index_reset_ticks`
++        u32_le index;                      ///< Index of the last updated accelerometer entry
+ 
+         INSERT_PADDING_WORDS(0x1);
+ 
+@@ -185,8 +192,11 @@ struct GyroscopeCalibrateParam {
+ 
+ ASSERT_REG_POSITION(pad.index_reset_ticks, 0x0);
+ ASSERT_REG_POSITION(touch.index_reset_ticks, 0x2A);
++ASSERT_REG_POSITION(accelerometer.index_reset_ticks, 0x42);
++ASSERT_REG_POSITION(gyroscope.index_reset_ticks, 0x56);
+ 
+ #undef ASSERT_REG_POSITION
++static_assert(sizeof(SharedMem) == 0x238, "HID SharedMem has incorrect size");
+ 
+ struct DirectionState {
+     bool up;

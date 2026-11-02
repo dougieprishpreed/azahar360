@@ -1,0 +1,276 @@
+diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
+index 528072c..fced4b6 100644
+--- a/src/video_core/CMakeLists.txt
++++ b/src/video_core/CMakeLists.txt
+@@ -1,6 +1,8 @@
+ add_subdirectory(host_shaders)
+ 
+ add_library(video_core STATIC EXCLUDE_FROM_ALL
++    census.cpp
++    census.h
+     custom_textures/custom_format.cpp
+     custom_textures/custom_format.h
+     custom_textures/custom_tex_manager.cpp
+diff --git a/build/patchgen/stage9/src/video_core/census.cpp b/src/video_core/census.cpp
+new file mode 100644
+index 0000000..19f72ee
+--- /dev/null
++++ b/src/video_core/census.cpp
+@@ -0,0 +1,207 @@
++// Copyright 2026 Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++
++#include "video_core/census.h"
++
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <unordered_map>
++#include <nihstro/shader_bytecode.h>
++
++#include "video_core/pica/shader_setup.h"
++#include "video_core/shader/generator/glsl_fs_shader_gen.h"
++#include "video_core/shader/generator/pica_fs_config.h"
++#include "video_core/shader/generator/profile.h"
++#include "video_core/shader/generator/shader_gen.h"
++
++namespace VideoCore::Census {
++namespace {
++
++struct FragmentEntry {
++    Pica::Shader::FSConfig config;
++    u64 draws{};
++};
++
++struct VertexEntry {
++    u64 hash{};
++    u32 size{};
++    u64 draws{};
++    bool call{};
++    bool loop{};
++    bool jump{};
++    bool relative_addressing{};
++};
++
++class Collector {
++public:
++    Collector() {
++        const char* directory = std::getenv("AZAHAR360_CENSUS");
++        if (directory != nullptr && directory[0] != '\0') {
++            enabled_ = true;
++            directory_ = directory;
++        }
++    }
++
++    ~Collector() { Flush(); }
++
++    void Record(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup) {
++        if (!enabled_) {
++            return;
++        }
++        Pica::Shader::FSConfig fragment(regs);
++        const u64 fragment_hash = fragment.Hash();
++        const auto [fragment_it, fragment_inserted] = fragments_.try_emplace(
++            fragment_hash, FragmentEntry{std::move(fragment)});
++        (void)fragment_inserted;
++        ++fragment_it->second.draws;
++
++        Pica::Shader::Generator::PicaVSConfig vertex(regs, setup);
++        const u64 vertex_hash = vertex.Hash();
++        auto [vertex_it, vertex_inserted] = vertices_.try_emplace(vertex_hash);
++        if (vertex_inserted) {
++            vertex_it->second.hash = vertex_hash;
++            vertex_it->second.size = setup.GetBiggestProgramSize();
++            const auto& code = setup.GetProgramCode();
++            for (u32 index = 0; index < setup.GetBiggestProgramSize(); ++index) {
++                nihstro::Instruction instruction{};
++                instruction.hex = code[index];
++                const auto opcode = instruction.opcode.Value();
++                vertex_it->second.call |=
++                    opcode == nihstro::OpCode::Id::CALL ||
++                    opcode == nihstro::OpCode::Id::CALLC ||
++                    opcode == nihstro::OpCode::Id::CALLU;
++                vertex_it->second.loop |= opcode == nihstro::OpCode::Id::LOOP;
++                vertex_it->second.jump |=
++                    opcode == nihstro::OpCode::Id::JMPC ||
++                    opcode == nihstro::OpCode::Id::JMPU;
++                vertex_it->second.relative_addressing |=
++                    instruction.common.address_register_index.Value() != 0 ||
++                    instruction.mad.address_register_index.Value() != 0;
++            }
++        }
++        ++vertex_it->second.draws;
++    }
++
++    void Flush() {
++        if (!enabled_ || flushed_) {
++            return;
++        }
++        flushed_ = true;
++        try {
++            const std::filesystem::path root(directory_);
++            const auto fragment_directory = root / "fs";
++            std::filesystem::create_directories(fragment_directory);
++            std::ofstream fragments(root / "census.csv");
++            fragments << "hash,draws,lighting,luts,fog_mode,proctex,shadow,"
++                         "logic_op,alphablend,rgb_eq,rgb_src,rgb_dst,alpha_eq,"
++                         "alpha_src,alpha_dst,tev_stages,alpha_func\n";
++            Pica::Shader::Profile profile{};
++            profile.is_vulkan = 1;
++            profile.has_separable_shaders = 1;
++            profile.vk_use_spirv_generator = 0;
++            for (const auto& [hash, entry] : fragments_) {
++                const auto& config = entry.config;
++                const bool luts = config.lighting.lut_d0.enable.Value() ||
++                                  config.lighting.lut_d1.enable.Value() ||
++                                  config.lighting.lut_sp.enable.Value() ||
++                                  config.lighting.lut_fr.enable.Value() ||
++                                  config.lighting.lut_rr.enable.Value() ||
++                                  config.lighting.lut_rg.enable.Value() ||
++                                  config.lighting.lut_rb.enable.Value();
++                u32 tev_stages = 0;
++                for (u32 stage = 0; stage < config.texture.tev_stages.size();
++                     ++stage) {
++                    if (config.texture.tev_stages[stage].ops_raw != 0) {
++                        tev_stages = stage + 1;
++                    }
++                }
++                fragments << std::hex << hash << std::dec << ','
++                          << entry.draws << ','
++                          << (config.lighting.enable.Value() != 0) << ','
++                          << luts << ','
++                          << static_cast<u32>(config.texture.fog_mode.Value())
++                          << ',' << (config.proctex.enable.Value() != 0)
++                          << ','
++                          << (config.framebuffer.shadow_rendering.Value() != 0 ||
++                              config.lighting.enable_shadow.Value() != 0)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.logic_op.Value())
++                          << ','
++                          << (config.framebuffer.alphablend_enable.Value() != 0)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.requested_rgb_blend.eq)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.requested_rgb_blend
++                                     .src_factor)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.requested_rgb_blend
++                                     .dst_factor)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.requested_alpha_blend.eq)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.requested_alpha_blend
++                                     .src_factor)
++                          << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.requested_alpha_blend
++                                     .dst_factor)
++                          << ',' << tev_stages << ','
++                          << static_cast<u32>(
++                                 config.framebuffer.alpha_test_func.Value())
++                          << '\n';
++                const auto shader =
++                    Pica::Shader::Generator::GLSL::GenerateFragmentShader(
++                        entry.config, Pica::Shader::UserConfig{}, profile);
++                std::ofstream output(fragment_directory /
++                                     (std::to_string(hash) + ".frag"));
++                output << shader;
++            }
++
++            std::ofstream vertex(root / "vertex.csv");
++            vertex << "hash,draws,program_words,call,loop,jump,"
++                      "relative_addressing\n";
++            for (const auto& [hash, entry] : vertices_) {
++                vertex << std::hex << hash << std::dec << ',' << entry.draws
++                       << ',' << entry.size << ',' << entry.call << ','
++                       << entry.loop << ',' << entry.jump << ','
++                       << entry.relative_addressing << '\n';
++            }
++        } catch (...) {
++            // Profiling must never alter emulation behavior.
++        }
++    }
++
++private:
++    bool enabled_{};
++    bool flushed_{};
++    std::string directory_;
++    std::unordered_map<u64, FragmentEntry> fragments_;
++    std::unordered_map<u64, VertexEntry> vertices_;
++};
++
++Collector& GetCollector() {
++    static Collector collector;
++    return collector;
++}
++
++} // namespace
++
++void RecordDraw(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup) {
++    if (std::getenv("AZAHAR360_CENSUS") != nullptr) {
++        GetCollector().Record(regs, setup);
++    }
++}
++
++void Flush() {
++    GetCollector().Flush();
++}
++
++} // namespace VideoCore::Census
+diff --git a/build/patchgen/stage9/src/video_core/census.h b/src/video_core/census.h
+new file mode 100644
+index 0000000..5192476
+--- /dev/null
++++ b/src/video_core/census.h
+@@ -0,0 +1,16 @@
++// Copyright 2026 Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++
++#pragma once
++
++namespace Pica {
++struct RegsInternal;
++struct ShaderSetup;
++} // namespace Pica
++
++namespace VideoCore::Census {
++
++void RecordDraw(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup);
++void Flush();
++
++} // namespace VideoCore::Census
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 65c8f8e..96eafe8 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -9,6 +9,7 @@
+ #include "common/settings.h"
+ #include "core/core.h"
+ #include "core/memory.h"
++#include "video_core/census.h"
+ #include "video_core/debug_utils/debug_utils.h"
+ #include "video_core/profile.h"
+ #include "video_core/pica/pica_core.h"
+@@ -1008,6 +1009,7 @@ void PicaCore::SubmitImmediate(u32 value) {
+ }
+ 
+ void PicaCore::DrawImmediate() {
++    VideoCore::Census::RecordDraw(regs.internal, vs_setup);
+     auto& profile = VideoCore::Profile::Profiler();
+     profile.AddDraw();
+     const auto profile_start = profile.Enabled() ? profile.Now() : 0;
+@@ -1054,6 +1056,7 @@ void PicaCore::DrawImmediate() {
+ 
+ void PicaCore::DrawArrays(bool is_indexed) {
+     MICROPROFILE_SCOPE(GPU_Drawing);
++    VideoCore::Census::RecordDraw(regs.internal, vs_setup);
+     auto& profile = VideoCore::Profile::Profiler();
+     profile.AddDraw();
+ 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/input_mapping.h"
+#include "platform/hardware_video.h"
 
 #include <condition_variable>
 #include <cstddef>
@@ -40,6 +41,19 @@ public:
                               std::uint32_t height) = 0;
 
     virtual PadState ReadPad() = 0;
+    virtual HardwareVideo* hardware_video() noexcept { return nullptr; }
+
+    // Hardware frames are already presented by HardwareVideo. These hooks let
+    // a host platform apply the same frame-indexed capture policy without
+    // exposing graphics API types.
+    virtual void HardwareFramePresented(std::uint32_t /*width*/,
+                                        std::uint32_t /*height*/,
+                                        bool /*duplicate*/,
+                                        bool /*readback*/) {}
+    virtual void HardwareFrameReadback(const std::uint8_t* /*rgba*/,
+                                       std::uint32_t /*width*/,
+                                       std::uint32_t /*height*/,
+                                       std::uint64_t /*frame*/) {}
 };
 
 } // namespace azahar360::platform

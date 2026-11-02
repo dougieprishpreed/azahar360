@@ -35,7 +35,7 @@ bool ButtonForId(const PadState& pad, unsigned id,
         return pad.select;
     }
     if (id == static_cast<unsigned>(mapping.touch_button_id)) {
-        return pad.touch_button;
+        return pad.touch_button || pad.pointer_pressed;
     }
     switch (id) {
     case RETRO_DEVICE_ID_JOYPAD_UP: return pad.dpad_up;
@@ -164,7 +164,7 @@ int16_t QueryInput(const PadState& pad, const VirtualTouchCursor& cursor,
     if (device == RETRO_DEVICE_POINTER && index == 0) {
         if (id == RETRO_DEVICE_ID_POINTER_PRESSED ||
             id == RETRO_DEVICE_ID_POINTER_COUNT) {
-            return pad.touch_button ? 1 : 0;
+            return pad.touch_button || pad.pointer_pressed ? 1 : 0;
         }
         if (id == RETRO_DEVICE_ID_POINTER_IS_OFFSCREEN) {
             return 0;
@@ -172,7 +172,7 @@ int16_t QueryInput(const PadState& pad, const VirtualTouchCursor& cursor,
         if (cursor.frame_width() == 0 || cursor.frame_height() == 0) {
             return 0;
         }
-        const auto point = cursor.Point(pad.touch_button);
+        const auto point = cursor.Point(pad.touch_button || pad.pointer_pressed);
         if (id == RETRO_DEVICE_ID_POINTER_X) {
             return NormalizePointerCoordinate(
                 static_cast<std::uint32_t>(point.x), cursor.frame_width());

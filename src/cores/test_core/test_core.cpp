@@ -24,6 +24,7 @@ TestCoreSnapshot snapshot;
 std::atomic<bool> worker_environment_ok{false};
 bool loaded = false;
 bool need_fullpath = false;
+bool hardware_mode = false;
 unsigned frame_index = 0;
 
 retro_core_option_v2_definition v2_option{};
@@ -33,6 +34,22 @@ retro_core_option_definition legacy_definition{};
 retro_core_option_definition legacy_definitions[2]{};
 retro_variable legacy_variables[2]{};
 retro_controller_info controller_info{};
+retro_hw_render_callback active_hw_render{};
+
+void TestHardwareContextReset() {
+    ++snapshot.context_reset_count;
+    snapshot.hw_framebuffer_callback_ok =
+        active_hw_render.get_current_framebuffer != nullptr &&
+        active_hw_render.get_current_framebuffer() != 0;
+    snapshot.hw_proc_address_callback_ok =
+        active_hw_render.get_proc_address != nullptr &&
+        active_hw_render.get_proc_address("glSyntheticProcedure") != nullptr;
+    loaded = true;
+}
+
+void TestHardwareContextDestroy() {
+    ++snapshot.context_destroy_count;
+}
 
 bool OptionEnabled(const char* key) {
     if (environment_callback == nullptr) {
@@ -167,6 +184,7 @@ void TestInit() {
 void TestDeinit() {
     ++snapshot.deinit_count;
     loaded = false;
+    hardware_mode = false;
 }
 
 void TestGetSystemInfo(retro_system_info* info) {
@@ -206,7 +224,6 @@ bool TestLoadGame(const retro_game_info* game) {
         return false;
     }
     ++snapshot.load_count;
-    loaded = true;
     frame_index = 0;
     if (need_fullpath) {
         snapshot.content_data_ok = game->path != nullptr && game->data == nullptr;
@@ -222,6 +239,43 @@ bool TestLoadGame(const retro_game_info* game) {
         retro_message message{"__throw_log__", 0};
         environment_callback(RETRO_ENVIRONMENT_SET_MESSAGE, &message);
     }
+
+    const auto context_name = OptionValue("test_hw_context");
+    if (!context_name.empty()) {
+        ++snapshot.hw_render_request_count;
+        retro_hw_render_callback request{};
+        if (context_name == "open_gl_core") {
+            request.context_type = RETRO_HW_CONTEXT_OPENGL_CORE;
+            request.version_major = 4;
+            request.version_minor = 3;
+        } else if (context_name == "vulkan") {
+            request.context_type = RETRO_HW_CONTEXT_VULKAN;
+            request.version_major = 1;
+        } else {
+            request.context_type = RETRO_HW_CONTEXT_OPENGLES3;
+            request.version_major = 3;
+            request.version_minor = 2;
+        }
+        request.context_reset = &TestHardwareContextReset;
+        request.context_destroy = &TestHardwareContextDestroy;
+        request.bottom_left_origin = true;
+        snapshot.hw_render_accepted =
+            environment_callback != nullptr &&
+            environment_callback(RETRO_ENVIRONMENT_SET_HW_RENDER, &request);
+        snapshot.hw_callbacks_filled =
+            request.get_current_framebuffer != nullptr &&
+            request.get_proc_address != nullptr;
+        if (!snapshot.hw_render_accepted) {
+            hardware_mode = false;
+            return false;
+        }
+        active_hw_render = request;
+        hardware_mode = true;
+        return true;
+    }
+
+    hardware_mode = false;
+    loaded = true;
     return true;
 }
 
@@ -230,6 +284,7 @@ void TestUnloadGame() {
         ++snapshot.unload_count;
     }
     loaded = false;
+    hardware_mode = false;
 }
 
 void TestReset() {
@@ -285,18 +340,26 @@ void TestRun() {
                         sizeof(pixel));
         }
     }
-    const bool null_second_load =
-        OptionEnabled("test_null_second_load") && snapshot.load_count >= 2U &&
-        frame_index == 0U;
-    if (null_second_load) {
-        video_callback(nullptr, static_cast<unsigned>(width),
-                       static_cast<unsigned>(height), pitch);
+    if (hardware_mode) {
+        video_callback(RETRO_HW_FRAME_BUFFER_VALID, static_cast<unsigned>(width),
+                       static_cast<unsigned>(height), 0);
+        if (OptionEnabled("test_hw_null_duplicate")) {
+            video_callback(nullptr, 0, 0, 0);
+        }
     } else {
-        video_callback(pixels.data(), static_cast<unsigned>(width),
-                       static_cast<unsigned>(height), pitch);
-        if (OptionEnabled("test_null_duplicate")) {
+        const bool null_second_load =
+            OptionEnabled("test_null_second_load") &&
+            snapshot.load_count >= 2U && frame_index == 0U;
+        if (null_second_load) {
             video_callback(nullptr, static_cast<unsigned>(width),
                            static_cast<unsigned>(height), pitch);
+        } else {
+            video_callback(pixels.data(), static_cast<unsigned>(width),
+                           static_cast<unsigned>(height), pitch);
+            if (OptionEnabled("test_null_duplicate")) {
+                video_callback(nullptr, static_cast<unsigned>(width),
+                               static_cast<unsigned>(height), pitch);
+            }
         }
     }
 
@@ -384,6 +447,8 @@ void ResetTestCore() {
     snapshot = {};
     loaded = false;
     need_fullpath = false;
+    hardware_mode = false;
+    active_hw_render = {};
     frame_index = 0;
     worker_environment_ok.store(false, std::memory_order_relaxed);
     InitializeOptionDefinitions();

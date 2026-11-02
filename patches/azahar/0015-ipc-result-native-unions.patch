@@ -1,0 +1,76 @@
+diff --git a/src/core/hle/ipc.h b/src/core/hle/ipc.h
+index 86e66d1..be2afdc 100644
+--- a/src/core/hle/ipc.h
++++ b/src/core/hle/ipc.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include "common/bit_field.h"
+ #include "common/common_types.h"
+ #include "core/hle/kernel/errors.h"
+ #include "core/hle/kernel/thread.h"
+@@ -37,9 +38,9 @@ enum DescriptorType : u32 {
+ 
+ union Header {
+     u32 raw;
+-    BitField<0, 6, u32> translate_params_size;
+-    BitField<6, 6, u32> normal_params_size;
+-    BitField<16, 16, u32> command_id;
++    BitField<0, 6, u32, KeepTag> translate_params_size;
++    BitField<6, 6, u32, KeepTag> normal_params_size;
++    BitField<16, 16, u32, KeepTag> command_id;
+ };
+ 
+ /**
+@@ -86,9 +87,9 @@ constexpr u32 HandleNumberFromDesc(u32 handle_descriptor) {
+ 
+ union StaticBufferDescInfo {
+     u32 raw;
+-    BitField<0, 4, u32> descriptor_type;
+-    BitField<10, 4, u32> buffer_id;
+-    BitField<14, 18, u32> size;
++    BitField<0, 4, u32, KeepTag> descriptor_type;
++    BitField<10, 4, u32, KeepTag> buffer_id;
++    BitField<14, 18, u32, KeepTag> size;
+ };
+ 
+ inline u32 StaticBufferDesc(std::size_t size, u8 buffer_id) {
+@@ -124,9 +125,9 @@ enum MappedBufferPermissions : u32 {
+ 
+ union MappedBufferDescInfo {
+     u32 raw;
+-    BitField<0, 4, u32> flags;
+-    BitField<1, 2, MappedBufferPermissions> perms;
+-    BitField<4, 28, u32> size;
++    BitField<0, 4, u32, KeepTag> flags;
++    BitField<1, 2, MappedBufferPermissions, KeepTag> perms;
++    BitField<4, 28, u32, KeepTag> size;
+ };
+ 
+ inline u32 MappedBufferDesc(std::size_t size, MappedBufferPermissions perms) {
+diff --git a/src/core/hle/result.h b/src/core/hle/result.h
+index f33a18d..ec672c0 100644
+--- a/src/core/hle/result.h
++++ b/src/core/hle/result.h
+@@ -195,15 +195,15 @@ enum class ErrorLevel : u32 {
+ union Result {
+     u32 raw;
+ 
+-    BitField<0, 10, u32> description;
+-    BitField<10, 8, ErrorModule> module;
++    BitField<0, 10, u32, KeepTag> description;
++    BitField<10, 8, ErrorModule, KeepTag> module;
+ 
+-    BitField<21, 6, ErrorSummary> summary;
+-    BitField<27, 5, ErrorLevel> level;
++    BitField<21, 6, ErrorSummary, KeepTag> summary;
++    BitField<27, 5, ErrorLevel, KeepTag> level;
+ 
+     // The last bit of `level` is checked by apps and the kernel to determine if a result code is an
+     // error
+-    BitField<31, 1, u32> is_error;
++    BitField<31, 1, u32, KeepTag> is_error;
+ 
+     constexpr explicit Result(u32 raw) : raw(raw) {}
+ 

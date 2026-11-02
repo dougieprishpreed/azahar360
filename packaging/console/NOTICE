@@ -1,0 +1,12 @@
+Azahar360 experimental Xbox 360 integration
+
+Azahar Emulator source pin:
+e3c916e41a36ae19f7daa8a98e05492873944071
+
+Pinned open xSDK source:
+8c58c7a3fb37bb261c5a11a8a1f4fa8a8bfd0d28
+
+Azahar and relevant emulator sources are distributed under
+GPL-2.0-or-later. The complete build manifest records the exact source pins and
+patch hashes. No proprietary Microsoft SDK, title key, system firmware, ROM, or
+console save is included.

@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -23,8 +24,15 @@ struct LibretroHostOptions {
     std::string save_directory;
     std::string content_directory;
     std::map<std::string, std::string> options;
+    retro_log_level minimum_log_level = RETRO_LOG_INFO;
+    bool validate_options = false;
+    std::function<bool(std::uint64_t)> hardware_readback_requested;
     TouchMapping touch_mapping;
     std::size_t audio_ring_frames = 8192;
+};
+
+struct CoreOptionInfo {
+    std::set<std::string> values;
 };
 
 class LibretroHost {
@@ -67,6 +75,12 @@ public:
     }
     const retro_system_av_info& av_info() const noexcept { return av_info_; }
     const retro_game_geometry& geometry() const noexcept { return geometry_; }
+    const std::map<std::string, CoreOptionInfo>& registered_options() const noexcept {
+        return registered_options_;
+    }
+    const std::map<std::string, std::string>& effective_options() const noexcept {
+        return session_options_;
+    }
 
 private:
     bool Environment(unsigned command, void* data);
@@ -77,6 +91,8 @@ private:
     void InputPoll();
     std::int16_t InputState(unsigned port, unsigned device, unsigned index,
                             unsigned id);
+    void HandleHardwareFrame(const void* data, unsigned width,
+                             unsigned height);
 
     static bool EnvironmentCallback(unsigned command, void* data) noexcept;
     static void VideoRefreshCallback(const void* data, unsigned width,
@@ -90,11 +106,15 @@ private:
     static std::int16_t InputStateCallback(unsigned port, unsigned device,
                                            unsigned index,
                                            unsigned id) noexcept;
+    static std::uintptr_t RETRO_CALLCONV HardwareFramebufferCallback() noexcept;
+    static retro_proc_address_t RETRO_CALLCONV
+    HardwareProcAddressCallback(const char* name) noexcept;
     static void LogCallback(enum retro_log_level level, const char* format, ...) noexcept;
 
     bool StoreLegacyVariables(const retro_variable* variables);
     bool StoreCoreOptions(const retro_core_option_definition* options);
     bool StoreCoreOptionsV2(const retro_core_options_v2* options);
+    bool ValidateConfiguredOptions();
     std::size_t AcceptAudio(const std::int16_t* samples, std::size_t frames);
     void DrainAudio();
     void ReportAudioOverrun();
@@ -112,13 +132,20 @@ private:
     LibretroHostOptions options_;
     std::map<std::string, std::string> configured_options_;
     std::map<std::string, std::string> session_options_;
+    std::map<std::string, CoreOptionInfo> registered_options_;
     CoreInterface core_{};
     std::string core_name_;
     retro_system_info system_info_{};
     retro_system_av_info av_info_{};
     retro_game_geometry geometry_{};
+    retro_hw_render_callback hardware_render_{};
+    std::uint32_t hardware_width_ = 0;
+    std::uint32_t hardware_height_ = 0;
     bool initialized_ = false;
     bool loaded_ = false;
+    bool hardware_requested_ = false;
+    bool hardware_context_created_ = false;
+    bool hardware_context_reset_called_ = false;
     bool shutdown_requested_ = false;
     bool has_system_info_ = false;
     std::atomic<bool> callback_failed_{false};

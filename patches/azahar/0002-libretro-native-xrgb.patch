@@ -1,0 +1,29 @@
+diff --git a/src/citra_libretro/emu_window/libretro_window.cpp b/src/citra_libretro/emu_window/libretro_window.cpp
+index 307e14a..835a46b 100644
+--- a/src/citra_libretro/emu_window/libretro_window.cpp
++++ b/src/citra_libretro/emu_window/libretro_window.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <cstring>
+ #ifdef ENABLE_OPENGL
+ #include <glad/glad.h>
+ #endif
+@@ -144,11 +145,11 @@ void EmuWindow_LibRetro::SwapBuffers() {
+                     const size_t dst_off = static_cast<size_t>(rect.top + oy) * pitch +
+                                            static_cast<size_t>(rect.left + ox) * 4;
+ 
+-                    // RGBA -> XRGB8888 (little-endian: B, G, R, 0)
+-                    data[dst_off + 0] = src[2];
+-                    data[dst_off + 1] = src[1];
+-                    data[dst_off + 2] = src[0];
+-                    data[dst_off + 3] = 0;
++                    // libretro XRGB8888 is a native 0x00RRGGBB word.
++                    const u32 pixel = static_cast<u32>(src[0]) << 16 |
++                                      static_cast<u32>(src[1]) << 8 |
++                                      static_cast<u32>(src[2]);
++                    std::memcpy(data + dst_off, &pixel, sizeof(pixel));
+                 }
+             }
+         };

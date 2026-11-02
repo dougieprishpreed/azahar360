@@ -1,0 +1,104 @@
+diff --git a/src/core/hle/service/soc/soc_u.cpp b/src/core/hle/service/soc/soc_u.cpp
+index 8b24714..0b04cff 100644
+--- a/src/core/hle/service/soc/soc_u.cpp
++++ b/src/core/hle/service/soc/soc_u.cpp
+@@ -38,7 +38,9 @@
+ #include <cerrno>
+ #include <arpa/inet.h>
+ #include <fcntl.h>
++#if __has_include(<ifaddrs.h>)
+ #include <ifaddrs.h>
++#endif
+ #include <netdb.h>
+ #include <netinet/in.h>
+ #include <netinet/tcp.h>
+@@ -108,8 +110,10 @@ static u32 SocketDomainToPlatform(u32 domain) {
+         return AF_UNSPEC;
+     case 2:
+         return AF_INET;
++#ifdef AF_INET6
+     case 23:
+         return AF_INET6;
++#endif
+     default:
+         break;
+     }
+@@ -122,8 +126,10 @@ static u32 SocketDomainFromPlatform(u32 domain) {
+         return 0;
+     case AF_INET:
+         return 2;
++#ifdef AF_INET6
+     case AF_INET6:
+         return 23;
++#endif
+     default:
+         break;
+     }
+@@ -656,6 +662,7 @@ union CTRSockAddr {
+             result_len = sizeof(sockaddr_in);
+             break;
+         }
++#ifdef AF_INET6
+         case AF_INET6: {
+             sockaddr_in6* result_in6 = reinterpret_cast<sockaddr_in6*>(&result);
+             result_in6->sin6_port = ctr_addr.in6.sin6_port;
+@@ -666,6 +673,7 @@ union CTRSockAddr {
+             result_len = sizeof(sockaddr_in6);
+             break;
+         }
++#endif
+         default:
+             ASSERT_MSG(false, "Unhandled address family (sa_family) in CTRSockAddr::ToPlatform");
+             break;
+@@ -686,6 +694,7 @@ union CTRSockAddr {
+             result.in.sin_addr = addr_in->sin_addr.s_addr;
+             break;
+         }
++#ifdef AF_INET6
+         case AF_INET6: {
+             sockaddr_in6 const* addr_in6 = reinterpret_cast<sockaddr_in6 const*>(&addr);
+             result.raw.len = sizeof(CTRSockAddrIn6);
+@@ -695,6 +704,7 @@ union CTRSockAddr {
+             result.in6.sin6_scope_id = addr_in6->sin6_scope_id;
+             break;
+         }
++#endif
+         default:
+             ASSERT_MSG(false, "Unhandled address family (sa_family) in CTRSockAddr::ToPlatform");
+             break;
+@@ -1061,7 +1071,12 @@ void SOC_U::SockAtMark(Kernel::HLERequestContext& ctx) {
+     func_res = 0;
+     LOG_WARNING(Service_SOC, "(STUBBED) called");
+ #else
++#ifdef AF_INET6
+     func_res = ::sockatmark(holder.socket_fd);
++#else
++    func_res = 0;
++    LOG_WARNING(Service_SOC, "(STUBBED) sockatmark unavailable");
++#endif
+ #endif
+     is_at_mark = func_res > 0;
+ #endif // _WIN32
+@@ -2354,7 +2369,7 @@ std::optional<SOC_U::InterfaceInfo> SOC_U::GetDefaultInterfaceInfo() {
+             break;
+         }
+     }
+-#elif !(defined(ANDROID) && defined(HAVE_LIBRETRO))
++#elif !(defined(ANDROID) && defined(HAVE_LIBRETRO)) && __has_include(<ifaddrs.h>)
+     // Libretro Android builds target API 21, but getifaddrs() requires API 24+.
+     // Standalone Android (minSdk 29) and other platforms have getifaddrs().
+     struct ifaddrs* ifaddr;
+diff --git a/src/network/artic_base/artic_base_client.cpp b/src/network/artic_base/artic_base_client.cpp
+index e51d0f7..eb76093 100644
+--- a/src/network/artic_base/artic_base_client.cpp
++++ b/src/network/artic_base/artic_base_client.cpp
+@@ -19,7 +19,9 @@
+ #include <cerrno>
+ #include <arpa/inet.h>
+ #include <fcntl.h>
++#if __has_include(<ifaddrs.h>)
+ #include <ifaddrs.h>
++#endif
+ #include <netdb.h>
+ #include <netinet/in.h>
+ #include <netinet/tcp.h>

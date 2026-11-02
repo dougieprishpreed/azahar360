@@ -1,0 +1,238 @@
+diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
+index ae53242..b6e1ffc 100644
+--- a/src/common/CMakeLists.txt
++++ b/src/common/CMakeLists.txt
+@@ -67,6 +67,7 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
+     polyfill_thread.h
+     precompiled_headers.h
+     quaternion.h
++    random.h
+     ring_buffer.h
+     scm_rev.cpp
+     scm_rev.h
+diff --git a/src/common/dynamic_library.cpp b/src/common/dynamic_library.cpp
+index 6ca1bc5..e97846f 100644
+--- a/src/common/dynamic_library.cpp
++++ b/src/common/dynamic_library.cpp
+@@ -5,8 +5,9 @@
+ #include <fmt/format.h>
+ #if defined(_WIN32)
+ #include <windows.h>
+-#else
++#elif __has_include(<dlfcn.h>)
+ #include <dlfcn.h>
++#define AZAHAR360_HAS_DLFCN 1
+ #endif
+ #include "dynamic_library.h"
+ 
+@@ -25,7 +26,7 @@ DynamicLibrary::~DynamicLibrary() {
+     if (handle) {
+ #if defined(_WIN32)
+         FreeLibrary(reinterpret_cast<HMODULE>(handle));
+-#else
++#elif defined(AZAHAR360_HAS_DLFCN)
+         dlclose(handle);
+ #endif // defined(_WIN32)
+         handle = nullptr;
+@@ -47,12 +48,15 @@ bool DynamicLibrary::Load(std::string_view filename) {
+         load_error = message;
+         return false;
+     }
+-#else
++#elif defined(AZAHAR360_HAS_DLFCN)
+     handle = dlopen(filename.data(), RTLD_LAZY);
+     if (!handle) {
+         load_error = dlerror();
+         return false;
+     }
++#else
++    load_error = "dynamic libraries are not supported on this platform";
++    return false;
+ #endif // defined(_WIN32)
+     return true;
+ }
+@@ -60,8 +64,10 @@ bool DynamicLibrary::Load(std::string_view filename) {
+ void* DynamicLibrary::GetRawSymbol(std::string_view name) const {
+ #if defined(_WIN32)
+     return reinterpret_cast<void*>(GetProcAddress(reinterpret_cast<HMODULE>(handle), name.data()));
+-#else
++#elif defined(AZAHAR360_HAS_DLFCN)
+     return dlsym(handle, name.data());
++#else
++    return nullptr;
+ #endif // defined(_WIN32)
+ }
+ 
+diff --git a/src/common/error.cpp b/src/common/error.cpp
+index 45683c9..e77c627 100644
+--- a/src/common/error.cpp
++++ b/src/common/error.cpp
+@@ -17,6 +17,19 @@
+ #include "common/error.h"
+ 
+ namespace Common {
++#ifndef _WIN32
++namespace {
++
++std::string StrerrorResult(int result, const char* buffer) {
++    return result == 0 ? buffer : "(strerror_r failed to format error)";
++}
++
++std::string StrerrorResult(const char* result, const char*) {
++    return result;
++}
++
++} // namespace
++#endif
+ 
+ std::string NativeErrorToString(int e) {
+ #ifdef _WIN32
+@@ -34,19 +47,7 @@ std::string NativeErrorToString(int e) {
+     return ret;
+ #else
+     char err_str[255];
+-#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600)) ||   \
+-    (defined(ANDROID) && !defined(HAVE_LIBRETRO))
+-    // Thread safe (GNU-specific)
+-    const char* str = strerror_r(e, err_str, sizeof(err_str));
+-    return std::string(str);
+-#else
+-    // Thread safe (XSI-compliant)
+-    int second_err = strerror_r(e, err_str, sizeof(err_str));
+-    if (second_err != 0) {
+-        return "(strerror_r failed to format error)";
+-    }
+-    return std::string(err_str);
+-#endif // GLIBC etc.
++    return StrerrorResult(strerror_r(e, err_str, sizeof(err_str)), err_str);
+ #endif // _WIN32
+ }
+ 
+diff --git a/src/common/random.h b/src/common/random.h
+new file mode 100644
+index 0000000..31857b4
+--- /dev/null
++++ b/src/common/random.h
+@@ -0,0 +1,53 @@
++// Copyright 2026 Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <limits>
++#include <span>
++
++#include "common/common_types.h"
++
++#if defined(AZAHAR360_OFFLINE_NETWORK) && !defined(_WIN32)
++#include <unistd.h>
++#elif defined(AZAHAR360_OFFLINE_NETWORK)
++#include <random>
++#else
++#include <openssl/rand.h>
++#endif
++
++namespace Common {
++
++inline bool FillRandom(std::span<u8> output) noexcept {
++#if defined(AZAHAR360_OFFLINE_NETWORK) && !defined(_WIN32)
++    std::size_t offset = 0;
++    while (offset < output.size()) {
++        const std::size_t chunk = std::min<std::size_t>(256, output.size() - offset);
++        if (getentropy(output.data() + offset, chunk) != 0) {
++            return false;
++        }
++        offset += chunk;
++    }
++    return true;
++#elif defined(AZAHAR360_OFFLINE_NETWORK)
++    try {
++        std::random_device random;
++        std::uniform_int_distribution<unsigned int> distribution{0, 255};
++        for (u8& byte : output) {
++            byte = static_cast<u8>(distribution(random));
++        }
++        return true;
++    } catch (...) {
++        return false;
++    }
++#else
++    if (output.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
++        return false;
++    }
++    return RAND_bytes(output.data(), static_cast<int>(output.size())) == 1;
++#endif
++}
++
++} // namespace Common
+diff --git a/src/common/swap.h b/src/common/swap.h
+index a80e191..7ced0bb 100644
+--- a/src/common/swap.h
++++ b/src/common/swap.h
+@@ -425,6 +425,11 @@ public:
+     friend bool operator==(const S& p, const swapped_t v);
+ };
+ 
++template <typename T, typename F>
++T format_as(const swap_struct_t<T, F>& value) {
++    return value.swap();
++}
++
+ // Arithmetics
+ template <typename S, typename T, typename F>
+ S operator+(const S& i, const swap_struct_t<T, F> v) {
+@@ -574,6 +579,25 @@ protected:
+     }
+ };
+ 
++template <typename E>
++std::underlying_type_t<E> format_as(const swap_enum_t<E>& value) {
++    return static_cast<std::underlying_type_t<E>>(value);
++}
++
++template <class Archive, typename T, typename F>
++void serialize(Archive& archive, swap_struct_t<T, F>& value, const unsigned) {
++    T native = value.swap();
++    archive & native;
++    value = native;
++}
++
++template <class Archive, typename E>
++void serialize(Archive& archive, swap_enum_t<E>& value, const unsigned) {
++    E native = value;
++    archive & native;
++    value = native;
++}
++
+ struct SwapTag {}; // Use the different endianness from the system
+ struct KeepTag {}; // Use the same endianness as the system
+ 
+diff --git a/src/core/file_sys/plugin_3gx.h b/src/core/file_sys/plugin_3gx.h
+index 762c740..6db1281 100644
+--- a/src/core/file_sys/plugin_3gx.h
++++ b/src/core/file_sys/plugin_3gx.h
+@@ -90,14 +90,14 @@ private:
+         u32_le description_msg_offset;
+         union {
+             u32_le raw;
+-            BitField<0, 1, u32_le> embedded_exe_func;
+-            BitField<1, 1, u32_le> embedded_swap_func;
+-            BitField<2, 2, u32_le> memory_region_size;
+-            BitField<4, 2, u32_le> compatibility;
+-            BitField<6, 1, u32_le> events_self_managed;
+-            BitField<7, 1, u32_le> swap_not_needed;
+-            BitField<8, 1, u32_le> use_private_memory;
+-            BitField<9, 1, u32_le> allow_homebrew_load;
++            BitField<0, 1, u32> embedded_exe_func;
++            BitField<1, 1, u32> embedded_swap_func;
++            BitField<2, 2, u32> memory_region_size;
++            BitField<4, 2, u32> compatibility;
++            BitField<6, 1, u32> events_self_managed;
++            BitField<7, 1, u32> swap_not_needed;
++            BitField<8, 1, u32> use_private_memory;
++            BitField<9, 1, u32> allow_homebrew_load;
+         } flags;
+         u32_le exe_load_checksum;
+         u32_le builtin_load_exe_args[4];

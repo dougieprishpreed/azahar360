@@ -1,0 +1,51 @@
+diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
+index 1e82f87..ad65d63 100644
+--- a/src/video_core/renderer_software/sw_rasterizer.cpp
++++ b/src/video_core/renderer_software/sw_rasterizer.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include <boost/container/static_vector.hpp>
+ #include "common/logging/log.h"
+ #include "common/microprofile.h"
+@@ -19,6 +21,24 @@
+ 
+ namespace SwRenderer {
+ 
++namespace {
++
++std::size_t GetSoftwareWorkerCount() {
++    constexpr std::size_t default_workers = 2;
++    const char* raw = std::getenv("AZAHAR360_SOFTWARE_THREADS");
++    if (raw == nullptr || *raw == '\0') {
++        return default_workers;
++    }
++    char* end = nullptr;
++    const auto parsed = std::strtoull(raw, &end, 10);
++    if (end == raw || *end != '\0' || parsed == 0) {
++        return default_workers;
++    }
++    return std::clamp<std::size_t>(static_cast<std::size_t>(parsed), 1, 32);
++}
++
++} // namespace
++
+ using Pica::f24;
+ using Pica::FramebufferRegs;
+ using Pica::RasterizerRegs;
+@@ -102,8 +122,10 @@ private:
+ 
+ RasterizerSoftware::RasterizerSoftware(Memory::MemorySystem& memory_, Pica::PicaCore& pica_)
+     : memory{memory_}, pica{pica_}, regs{pica.regs.internal},
+-      num_sw_threads{std::max(std::thread::hardware_concurrency(), 2U)},
+-      sw_workers{num_sw_threads, "SwRenderer workers"}, fb{memory, regs.framebuffer} {}
++      num_sw_threads{GetSoftwareWorkerCount()},
++      sw_workers{num_sw_threads, "SwRenderer workers"}, fb{memory, regs.framebuffer} {
++    LOG_INFO(HW_GPU, "Software rasterizer worker threads: {}", num_sw_threads);
++}
+ 
+ void RasterizerSoftware::AddTriangle(const Pica::OutputVertex& v0, const Pica::OutputVertex& v1,
+                                      const Pica::OutputVertex& v2) {
